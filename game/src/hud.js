@@ -41,7 +41,7 @@ export function drawHUD(ctx, state) {
   ctx.textAlign = 'left';
 
   // Artificial horizon (left)
-  const hx = 110, hy = h * 0.34, hr = 74;
+  const hx = 110, hy = h * 0.34, hr = 52;
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
   ctx.beginPath();
   ctx.arc(hx, hy, hr + 6, 0, Math.PI * 2);
@@ -122,16 +122,23 @@ export function drawHUD(ctx, state) {
   // wind arrow
   const wdir = (course.windDir || 0) * Math.PI / 180;
   const wx = Math.sin(wdir), wz = Math.cos(wdir);
-  const aw = 90, ah = h * 0.12;
+  const aw = 18, ah = 54;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.strokeStyle = '#7fd3ff';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(aw, ah, 78, 20, 6);
+  ctx.fill();
+  ctx.stroke();
   ctx.strokeStyle = '#7fd3ff';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(aw, ah);
-  ctx.lineTo(aw + wx * 18, ah - wz * 18);
+  ctx.moveTo(aw + 8, ah + 10);
+  ctx.lineTo(aw + 8 + wx * 12, ah + 10 - wz * 12);
   ctx.stroke();
   ctx.fillStyle = '#7fd3ff';
-  ctx.font = '10px sans-serif';
-  ctx.fillText('WIND', aw - 14, ah + 14);
+  ctx.font = 'bold 11px sans-serif';
+  ctx.fillText('WIND', aw + 24, ah + 4);
 
   if (state.autoLevel) {
     ctx.fillStyle = 'rgba(127,211,255,0.9)';

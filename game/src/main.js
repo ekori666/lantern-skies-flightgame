@@ -2,7 +2,7 @@ import { COURSES, AIRCRAFT, COURSE_COUNT, AIRCRAFT_COUNT, RING_TOTAL, WEATHER, c
 import { initInput, keys, mouse, isDown } from './input.js';
 import { createFlight, updateFlight, terrainHeight, windDirFor } from './physics.js';
 import { initAudio, updateAudio, toggleMute, isMuted, chime, thump, stinger } from './audio.js';
-import { drawScene } from './render.js';
+import { drawScene, drawAircraft } from './render.js';
 import { drawHUD } from './hud.js';
 import { spawnRingBurst, updateParticles, spawnConfetti } from './particles.js';
 
@@ -243,8 +243,8 @@ function setupShot() {
     selectedAircraft = 'kestrel';
     startCourse(1);
     // set a mid-flight state
-    flight.x = -60; flight.z = 250; flight.alt = 70; flight.speed = 0.62; flight.heading = 8; flight.roll = -0.4; flight.pitch = 0.05;
-    for (const r of rings) r.y += 70;
+    flight.x = 35; flight.z = 200; flight.alt = 80; flight.speed = 0.62; flight.heading = 0; flight.roll = -0.4; flight.pitch = 0.05;
+    rings[2].y += 86;
     rings[0].passed = true; rings[1].passed = true;
     if (drops[0]) drops[0].passed = true;
     cargoDropped = 1;
@@ -409,11 +409,11 @@ function frame(now) {
   ctx.clearRect(0, 0, W, H);
 
   if (state === 'TITLE') {
-    const renderState = { w: W, h: H, flight: demoFlight, course: COURSES[1], aircraft: aircraftById('kestrel'), rings: [], drops: [], cargo: [], particles, clouds: titleClouds, cameraMode: 'chase', time: now / 1000, weather: WEATHER[COURSES[1].weather] };
-
+    const renderState = { w: W, h: H, flight: demoFlight, course: COURSES[1], aircraft: aircraftById('kestrel'), rings: [], drops: [], cargo: [], particles, clouds: titleClouds, cameraMode: 'chase', time: now / 1000, weather: WEATHER[COURSES[1].weather], drawAircraft: false };
     drawScene(ctx, renderState);
+    drawAircraft(ctx, demoFlight, aircraftById('kestrel'), W, H, now / 1000, 'chase', 900, 470);
     // title card
-    const panelX = 40, panelY = 70, panelW = Math.round(W * 0.55), panelH = 590;
+    const panelX = 48, panelY = 70, panelW = 592, panelH = 590;
     ctx.fillStyle = 'rgba(0,0,0,0.62)';
     ctx.fillRect(panelX, panelY, panelW, panelH);
     ctx.strokeStyle = '#7fd3ff';

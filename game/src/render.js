@@ -72,7 +72,7 @@ export function drawScene(ctx, state) {
   }
 
   // aircraft
-  drawAircraft(ctx, f, aircraft, w, h, time, cameraMode);
+  if (state.drawAircraft !== false) drawAircraft(ctx, f, aircraft, w, h, time, cameraMode);
 
   // speed lines
   if (f.boost > 0.1) drawSpeedLines(ctx, w, h, f.boost);
@@ -290,123 +290,132 @@ function worldFromRel(f, right, forward, course, r, d) {
 
 // remove unused placeholder by not calling above incorrectly; drawGround already uses toWorld via heightAt.
 
+function drawIslandShape(ctx, f, course, cam, w, h) {
+  if (course.terrain === 'mountains' || course.terrain === 'runway') return;
+  const pts = [
+    [120, 260], [260, 230], [420, 280], [560, 360], [620, 500],
+    [560, 620], [420, 680], [260, 640], [140, 560], [90, 420],
+  ];
+  const proj = pts.map(([x, z]) => project(f, cam, x, z, 0, w, h));
+  if (proj.some(p => !p)) return;
+  const grad = ctx.createLinearGradient(0, h * 0.35, 0, h * 0.85);
+  grad.addColorStop(0, '#7ab86a');
+  grad.addColorStop(0.5, '#5fa06b');
+  grad.addColorStop(1, '#4a7a4a');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(proj[0].x, proj[0].y);
+  for (let i = 1; i < proj.length; i++) {
+    const prev = proj[i - 1];
+    const cur = proj[i];
+    const cx = (prev.x + cur.x) / 2;
+    const cy = (prev.y + cur.y) / 2;
+    ctx.quadraticCurveTo(prev.x, prev.y, cx, cy);
+  }
+  ctx.closePath();
+  ctx.fill();
+  // coastline foam
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(proj[0].x, proj[0].y);
+  for (let i = 1; i < proj.length; i++) {
+    const prev = proj[i - 1];
+    const cur = proj[i];
+    const cx = (prev.x + cur.x) / 2;
+    const cy = (prev.y + cur.y) / 2;
+    ctx.quadraticCurveTo(prev.x, prev.y, cx, cy);
+  }
+  ctx.closePath();
+  ctx.stroke();
+}
+
 function drawTerrainFeatures(ctx, f, course, cam, w, h, time) {
+  drawIslandShape(ctx, f, course, cam, w, h);
   if (course.terrain === 'mountains') drawMountainPeaks(ctx, f, course, cam, w, h);
   if (course.terrain !== 'mountains' && course.terrain !== 'runway') drawVillage(ctx, f, course, cam, w, h, time);
   if (course.runway) { drawRunway(ctx, f, course, cam, w, h, time); drawTownLights(ctx, f, course, cam, w, h, time); }
-  if (course.terrain === 'bay' || course.terrain === 'festival' || course.terrain === 'runway' || course.terrain === 'coast') drawLanterns(ctx, f, course, cam, w, h, time);
+  // lantern strings removed; tiny dots only if needed (none in safe HUD areas)
   drawShoreFoam(ctx, f, course, cam, w, h);
 }
 
 function drawMountainPeaks(ctx, f, course, cam, w, h) {
-  for (let i = 0; i < 24; i++) {
-    const z = 60 + i * 40;
-    const x = Math.sin(i * 1.7) * 80 + Math.cos(i * 0.9) * 30;
-    const height = 24 + Math.abs(Math.cos(i * 2.3)) * 48;
-    const baseLeft = project(f, cam, x - 22, z, 0, w, h);
-    const baseRight = project(f, cam, x + 22, z, 0, w, h);
-    const peak = project(f, cam, x, z, height, w, h);
-    if (!baseLeft || !baseRight || !peak) continue;
-    // rocky facet shading
-    const grad = ctx.createLinearGradient(peak.x, peak.y, (baseLeft.x + baseRight.x) / 2, (baseLeft.y + baseRight.y) / 2);
-    grad.addColorStop(0, height > 40 ? '#eef4ff' : '#b8c4d8');
-    grad.addColorStop(0.5, height > 24 ? '#7a8aa8' : '#5a6f5a');
-    grad.addColorStop(1, '#3a4f3a');
-    ctx.fillStyle = grad;
+  // layered ridge silhouettes
+  for (let layer = 0; layer < 3; layer++) {
+    const baseY = h * 0.40 + layer * 14;
+    const alpha = 0.85 - layer * 0.2;
+    ctx.fillStyle = layer === 0 ? `rgba(24,36,30,${alpha})` : `rgba(40,58,48,${alpha})`;
     ctx.beginPath();
-    ctx.moveTo(peak.x, peak.y);
-    ctx.lineTo(baseLeft.x, baseLeft.y);
-    ctx.lineTo(baseRight.x, baseRight.y);
+    ctx.moveTo(0, h);
+    for (let x = 0; x <= w; x += 6) {
+      const ridge = baseY - Math.abs(Math.sin(x * 0.006 + layer * 1.3)) * (26 + layer * 10) - Math.abs(Math.sin(x * 0.014 + layer)) * 18;
+      ctx.lineTo(x, ridge);
+    }
+    ctx.lineTo(w, h);
     ctx.closePath();
     ctx.fill();
-    // dark facet
-    ctx.fillStyle = 'rgba(20,30,40,0.35)';
-    ctx.beginPath();
-    ctx.moveTo(peak.x, peak.y);
-    ctx.lineTo(baseRight.x, baseRight.y);
-    ctx.lineTo((baseLeft.x + baseRight.x) / 2, baseRight.y);
-    ctx.closePath();
-    ctx.fill();
-    // snow cap
-    if (height > 36) {
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
-      ctx.beginPath();
-      ctx.moveTo(peak.x, peak.y);
-      ctx.lineTo(peak.x - 9, peak.y + 14);
-      ctx.lineTo(peak.x + 9, peak.y + 14);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = 'rgba(200,220,240,0.5)';
-      ctx.beginPath();
-      ctx.moveTo(peak.x, peak.y + 4);
-      ctx.lineTo(peak.x - 6, peak.y + 14);
-      ctx.lineTo(peak.x, peak.y + 14);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = 'rgba(20,50,30,0.55)';
-      for (let j = 0; j < 5; j++) {
-        const tx = peak.x - 6 + j * 3;
-        const ty = peak.y + 16 + Math.sin(j) * 2;
-        ctx.beginPath();
-        ctx.moveTo(tx, ty);
-        ctx.lineTo(tx - 1.5, ty + 4);
-        ctx.lineTo(tx + 1.5, ty + 4);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-    // pine forest texture on lower slopes
-    if (height < 42) {
-      ctx.fillStyle = 'rgba(20,50,30,0.7)';
-      for (let j = 0; j < 9; j++) {
-        const tx = baseLeft.x + (baseRight.x - baseLeft.x) * (j / 8);
-        const ty = baseLeft.y + 2 + Math.sin(j * 1.3) * 2;
-        ctx.beginPath();
-        ctx.moveTo(tx, ty);
-        ctx.lineTo(tx - 2, ty + 6);
-        ctx.lineTo(tx + 2, ty + 6);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
   }
+  // snow on high crests
+  ctx.fillStyle = 'rgba(245,248,255,0.85)';
+  for (let x = 0; x <= w; x += 40) {
+    const ridge = h * 0.40 - Math.abs(Math.sin(x * 0.006)) * 30;
+    ctx.beginPath();
+    ctx.arc(x, ridge, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // pine clusters
+  ctx.fillStyle = 'rgba(16,40,24,0.75)';
+  for (let i = 0; i < 40; i++) {
+    const x = (i * 37) % w;
+    const z = 120 + (i % 8) * 90;
+    const pt = project(f, cam, x - 400 + (i % 5) * 200, z, 0, w, h);
+    if (!pt) continue;
+    ctx.beginPath();
+    ctx.moveTo(pt.x, pt.y);
+    ctx.lineTo(pt.x - 2 * pt.scale, pt.y + 6 * pt.scale);
+    ctx.lineTo(pt.x + 2 * pt.scale, pt.y + 6 * pt.scale);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // valley river
+  ctx.strokeStyle = 'rgba(90,140,180,0.6)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.3, h * 0.55);
+  ctx.quadraticCurveTo(w * 0.5, h * 0.72, w * 0.7, h * 0.6);
+  ctx.stroke();
 }
 
 function drawVillage(ctx, f, course, cam, w, h, time) {
   const houses = [
-    [-95,130],[-75,150],[-55,170],[-100,190],[-60,210],
-    [25,300],[45,320],[65,340],[10,360],[50,380],
-    [-65,500],[-45,520],[-25,540],[-85,560],[-40,580],
-    [85,680],[105,700],[125,720],[70,740],[110,760],
-    [10,840],[30,860],[50,880],
+    [40,280],[60,300],[80,320],[30,340],[70,360],
+    [50,420],[90,440],[60,460],
+    [100,560],[120,580],[80,600],
   ];
   for (const [hx, hz] of houses) {
     const base = project(f, cam, hx, hz, 0, w, h);
     const top = project(f, cam, hx, hz, 10, w, h);
-    const left = project(f, cam, hx - 6, hz, 0, w, h);
-    const right = project(f, cam, hx + 6, hz, 0, w, h);
+    const left = project(f, cam, hx - 4, hz, 0, w, h);
+    const right = project(f, cam, hx + 4, hz, 0, w, h);
     if (!base || !top || !left || !right) continue;
-    // house body
     ctx.fillStyle = course.terrain === 'festival' ? '#5a3a6a' : '#3a4a5a';
     ctx.beginPath();
     ctx.moveTo(left.x, left.y);
     ctx.lineTo(right.x, right.y);
-    ctx.lineTo(right.x, base.y - 14 * base.scale);
-    ctx.lineTo(left.x, base.y - 14 * base.scale);
+    ctx.lineTo(right.x, base.y - Math.min(18, 10 * base.scale));
+    ctx.lineTo(left.x, base.y - Math.min(18, 10 * base.scale));
     ctx.closePath();
     ctx.fill();
-    // roof
     ctx.fillStyle = '#2a2f38';
     ctx.beginPath();
-    ctx.moveTo(left.x, base.y - 14 * base.scale);
-    ctx.lineTo((left.x + right.x) / 2, base.y - 22 * base.scale);
-    ctx.lineTo(right.x, base.y - 14 * base.scale);
+    ctx.moveTo(left.x, base.y - Math.min(18, 10 * base.scale));
+    ctx.lineTo((left.x + right.x) / 2, base.y - Math.min(24, 16 * base.scale));
+    ctx.lineTo(right.x, base.y - Math.min(18, 10 * base.scale));
     ctx.closePath();
     ctx.fill();
-    // lit window
     const glow = 0.6 + 0.4 * Math.sin(time * 2 + hx);
     ctx.fillStyle = `rgba(255,200,90,${glow})`;
-    ctx.fillRect((left.x + right.x) / 2 - 3, base.y - 11 * base.scale, 6, 6);
+    ctx.fillRect((left.x + right.x) / 2 - 2, base.y - Math.min(15, 9 * base.scale), 4, 4);
   }
 }
 
@@ -494,7 +503,7 @@ function drawTownLights(ctx, f, course, cam, w, h, time) {
       const glow = 0.5 + 0.5 * Math.sin(time * 2 + i + side);
       ctx.fillStyle = side < 0 ? `rgba(255,180,90,${0.5 * glow})` : `rgba(120,180,255,${0.5 * glow})`;
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 2.2 * pt.scale, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, 1.6 * pt.scale, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -529,7 +538,9 @@ function drawLanterns(ctx, f, course, cam, w, h, time) {
 }
 
 function drawDropTargets(ctx, f, drops, cam, w, h, time) {
-  for (const d of drops) {
+  const nextDrop = drops.find(d => !d.passed);
+  if (!nextDrop) return;
+  for (const d of [nextDrop]) {
     if (d.passed) continue;
     const base = project(f, cam, d.x, d.z, 0, w, h);
     if (!base) continue;
@@ -552,10 +563,12 @@ function drawDropTargets(ctx, f, drops, cam, w, h, time) {
       ctx.arc(base.x, base.y, r * (1 + i * 0.7), 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.fillStyle = 'rgba(255,210,90,0.85)';
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(base.x - 22, base.y - r * 2.9, 44, 16);
+    ctx.fillStyle = 'rgba(255,210,90,0.95)';
     ctx.font = 'bold 12px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('DROP', base.x, base.y - r * 2.6);
+    ctx.fillText('DROP', base.x, base.y - r * 2.7);
     ctx.textAlign = 'left';
   }
 }
@@ -619,10 +632,10 @@ function drawRings(ctx, f, rings, cam, w, h, time) {
   }
 }
 
-function drawAircraft(ctx, f, aircraft, w, h, time, cameraMode) {
+export function drawAircraft(ctx, f, aircraft, w, h, time, cameraMode, cxOverride, cyOverride) {
   const scale = (cameraMode === 'cockpit' ? 0.72 : 1.0) * 1.15;
-  const cx = w * 0.5;
-  const cy = h * 0.70;
+  const cx = (cxOverride != null) ? cxOverride : w * 0.5;
+  const cy = (cyOverride != null) ? cyOverride : h * 0.70;
   const pitchShift = f.pitch * 8;
   ctx.save();
   ctx.translate(cx, cy + pitchShift);
