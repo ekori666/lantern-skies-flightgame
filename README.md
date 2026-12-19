@@ -13,3 +13,5 @@ Play it locally with `node serve.ts`, then open http://localhost:8080.
 - 36 rings
 
 Bounty page: https://make.fun/bounty/best-flight-game-20261219-1200
+
+Referral: https://make.fun/r/pbr6h0db (code pbr6h0db)
