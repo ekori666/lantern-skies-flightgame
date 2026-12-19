@@ -55,7 +55,7 @@ export function drawScene(ctx, state) {
   // rings
   drawRings(ctx, f, rings, cam, w, h, time);
   // cargo drop targets
-  if (drops) drawDropTargets(ctx, f, drops, cam, w, h, time);
+  if (drops && state.renderDropTargets !== false) drawDropTargets(ctx, f, drops, cam, w, h, time);
 
   // particles
   if (state.particles) {

@@ -5,7 +5,7 @@ export function drawHUD(ctx, state) {
   ctx.textBaseline = 'top';
 
   // Top bar: course + mission
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillStyle = 'rgba(0,0,0,0.92)';
   ctx.fillRect(0, 0, w, 46);
   ctx.fillStyle = '#eaf2ff';
   ctx.font = 'bold 18px sans-serif';
@@ -42,7 +42,7 @@ export function drawHUD(ctx, state) {
 
   // Artificial horizon (left)
   const hx = 110, hy = h * 0.34, hr = 52;
-  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.fillStyle = 'rgba(0,0,0,0.92)';
   ctx.beginPath();
   ctx.arc(hx, hy, hr + 6, 0, Math.PI * 2);
   ctx.fill();
@@ -79,7 +79,7 @@ export function drawHUD(ctx, state) {
 
   // Vertical speed (right of horizon)
   const vx = 210, vy = h * 0.34;
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillStyle = 'rgba(0,0,0,0.92)';
   ctx.fillRect(vx - 12, vy - 70, 24, 140);
   ctx.strokeStyle = '#b7c7e6';
   ctx.strokeRect(vx - 12, vy - 70, 24, 140);
@@ -98,7 +98,7 @@ export function drawHUD(ctx, state) {
 
   // Throttle bar (right side)
   const tx = w - 70, ty = h * 0.28;
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillStyle = 'rgba(0,0,0,0.92)';
   ctx.fillRect(tx - 14, ty, 28, 220);
   ctx.strokeStyle = '#b7c7e6';
   ctx.strokeRect(tx - 14, ty, 28, 220);
@@ -123,7 +123,7 @@ export function drawHUD(ctx, state) {
   const wdir = (course.windDir || 0) * Math.PI / 180;
   const wx = Math.sin(wdir), wz = Math.cos(wdir);
   const aw = 18, ah = 54;
-  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.fillStyle = 'rgba(0,0,0,0.92)';
   ctx.strokeStyle = '#7fd3ff';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -149,7 +149,7 @@ export function drawHUD(ctx, state) {
   // Huge instruments bottom
   const baseY = h - 92;
   // ALT
-  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fillStyle = 'rgba(0,0,0,0.92)';
   ctx.fillRect(18, baseY - 10, 250, 88);
   ctx.fillStyle = '#7fd3ff';
   ctx.font = 'bold 15px sans-serif';
@@ -162,7 +162,7 @@ export function drawHUD(ctx, state) {
   ctx.fillText('ft', 230, baseY + 52);
 
   // SPD
-  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fillStyle = 'rgba(0,0,0,0.92)';
   ctx.fillRect(w * 0.5 - 125, baseY - 10, 250, 88);
   ctx.fillStyle = '#ffd38a';
   ctx.font = 'bold 15px sans-serif';
@@ -177,7 +177,7 @@ export function drawHUD(ctx, state) {
   ctx.textAlign = 'left';
 
   // HDG
-  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fillStyle = 'rgba(0,0,0,0.92)';
   ctx.fillRect(w - 268, baseY - 10, 250, 88);
   ctx.fillStyle = '#ff9ad5';
   ctx.font = 'bold 15px sans-serif';

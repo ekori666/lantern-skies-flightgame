@@ -57,6 +57,7 @@ let demoFlight = createFlight(aircraft);
 let buttons = [];
 let uiHover = -1;
 let screenshotMode = !!shotMode;
+let shotHideDropTarget = false;
 let lastTime = performance.now();
 let audioStarted = false;
 
@@ -260,6 +261,7 @@ function setupShot() {
     selectedAircraft = 'sparrow';
     startCourse(selectedCourse);
     flight.x = -42; flight.z = 120; flight.alt = 15; flight.speed = 0.5; flight.heading = 0; flight.roll = -0.25; flight.pitch = 0.12;
+    shotHideDropTarget = true;
     rings[0].passed = true;
     score = 120;
     elapsed = 38;
@@ -574,13 +576,13 @@ function frame(now) {
     addButton(W * 0.5 - 260, H - 70, 170, 44, 'Back', () => { state = 'COURSES'; });
     addButton(W * 0.5 + 90, H - 70, 170, 44, 'Start Flight', () => { startCourse(selectedCourse); });
   } else if (state === 'PLAYING') {
-    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo };
+    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo, renderDropTargets: !shotHideDropTarget };
     drawScene(ctx, renderState);
     drawHUD(ctx, renderState);
     // ring burst particles already in particles
   } else if (state === 'PAUSED') {
     // draw scene frozen
-    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo };
+    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo, renderDropTargets: !shotHideDropTarget };
     drawScene(ctx, renderState);
     drawHUD(ctx, renderState);
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
@@ -603,7 +605,7 @@ function frame(now) {
     addButton(W * 0.5 - 75, 420, 150, 44, 'Restart', () => { resetRun(); });
     addButton(W * 0.5 + 110, 420, 150, 44, 'Menu', () => { state = 'TITLE'; });
   } else if (state === 'WIN') {
-    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo };
+    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo, renderDropTargets: !shotHideDropTarget };
     drawScene(ctx, renderState);
     drawHUD(ctx, renderState);
     ctx.fillStyle = 'rgba(0,0,0,0.62)';
@@ -631,7 +633,7 @@ function frame(now) {
     });
     addButton(W * 0.5 + 110, 420, 150, 44, 'Menu', () => { state = 'TITLE'; });
   } else if (state === 'CRASH') {
-    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo };
+    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo, renderDropTargets: !shotHideDropTarget };
     drawScene(ctx, renderState);
     drawHUD(ctx, renderState);
     ctx.fillStyle = 'rgba(0,0,0,0.62)';
