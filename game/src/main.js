@@ -248,7 +248,7 @@ function setupShot() {
     selectedCourse = 4;
     selectedAircraft = 'heron';
     startCourse(4);
-    flight.x = 0; flight.z = 900; flight.alt = 45; flight.speed = 0.38; flight.heading = 0; flight.roll = 0; flight.pitch = -0.08;
+    flight.x = 0; flight.z = 720; flight.alt = 62; flight.speed = 0.38; flight.heading = 0; flight.roll = 0; flight.pitch = -0.05;
     for (let i = 0; i < rings.length; i++) rings[i].passed = true;
     score = 600;
     elapsed = 78;
@@ -351,7 +351,7 @@ function frame(now) {
 
     drawScene(ctx, renderState);
     // title card
-    const panelX = W * 0.5 - 400, panelY = 80, panelW = 800, panelH = 520;
+    const panelX = W * 0.5 - 400, panelY = 80, panelW = 800, panelH = 560;
     ctx.fillStyle = 'rgba(0,0,0,0.62)';
     ctx.fillRect(panelX, panelY, panelW, panelH);
     ctx.strokeStyle = '#7fd3ff';
@@ -393,7 +393,7 @@ function frame(now) {
       for (const wline of wrap(line, maxW)) { ctx.fillText(wline, panelX + 30, yy); yy += 20; }
     }
     ctx.textAlign = 'center';
-    const btnY = panelY + panelH - 70;
+    const btnY = panelY + panelH - 160;
     addButton(W * 0.5 - 260, btnY, 150, 44, 'Play', () => { state = 'COURSES'; });
     addButton(W * 0.5 - 75, btnY, 150, 44, 'Courses', () => { state = 'COURSES'; });
     addButton(W * 0.5 + 110, btnY, 150, 44, 'Aircraft', () => { state = 'AIRCRAFT'; });
