@@ -20,7 +20,7 @@ export function project(f, cam, x, z, y, w, h) {
 }
 
 export function drawScene(ctx, state) {
-  const { w, h, flight: f, course, aircraft, rings, particles, clouds, cameraMode, time } = state;
+  const { w, h, flight: f, course, aircraft, rings, particles, clouds, cameraMode, time, drops } = state;
   const cam = cameraMode === 'cockpit'
     ? { back: 4, focal: 560, height: f.alt + 1.5, horizon: 0.46, pitchShift: 90 }
     : { back: 16, focal: 520, height: f.alt + 11, horizon: 0.40, pitchShift: 105 };
@@ -54,6 +54,8 @@ export function drawScene(ctx, state) {
 
   // rings
   drawRings(ctx, f, rings, cam, w, h, time);
+  // cargo drop targets
+  if (drops) drawDropTargets(ctx, f, drops, cam, w, h, time);
 
   // particles
   if (state.particles) {
@@ -182,44 +184,46 @@ function drawHorizonSilhouettes(ctx, w, h, course) {
   ctx.restore();
 }
 
+function islandAt(x, z) {
+  // archipelago islands scattered along flight path
+  const islands = [
+    { cx: -85, cz: 150, rx: 70, rz: 55 },
+    { cx: 35, cz: 320, rx: 85, rz: 65 },
+    { cx: -55, cz: 520, rx: 60, rz: 50 },
+    { cx: 95, cz: 700, rx: 75, rz: 58 },
+    { cx: 20, cz: 860, rx: 65, rz: 52 },
+  ];
+  for (const is of islands) {
+    const dx = (x - is.cx) / is.rx;
+    const dz = (z - is.cz) / is.rz;
+    if (dx * dx + dz * dz < 1) return true;
+  }
+  return false;
+}
+
 function terrainColor(course, x, z, height) {
   const p = course.palette;
   const t = course.terrain;
-  if (t === 'coast') {
-    if (x < -72) return p.water;
-    if (x < -60) return '#d9c9a3';
-    if (height > 6) return '#5fa06a';
-    // patchwork fields
-    const patch = Math.sin(x * 0.08 + z * 0.05);
-    return patch > 0 ? '#7ab86a' : '#6fa36b';
-  }
-  if (t === 'bay') {
-    if (Math.abs(x) > 96) return p.water;
-    if (Math.abs(x) > 82) return '#5a4a6e';
-    const patch = Math.sin(x * 0.12 + z * 0.09) + Math.cos(z * 0.07);
-    return patch > 0 ? '#4a3a5e' : '#5a4a6e';
-  }
   if (t === 'mountains') {
     if (height > 42) return '#f2f6ff';
     if (height > 24) return '#9aa8bc';
     if (height > 8) return '#5a6f5a';
     return '#4a5f4a';
   }
-  if (t === 'isles') {
-    const island = Math.sin(x * 0.02) * Math.cos(z * 0.02) > 0.28;
-    if (!island) return p.water;
-    return height > 4 ? '#4f8a5a' : '#5fa06a';
-  }
   if (t === 'runway') {
     if (Math.abs(x) < 16) return '#2a2f38';
     if (Math.abs(x) < 40) return '#1f3a24';
     return '#1a2a1e';
   }
-  if (t === 'festival') {
-    const patch = Math.sin(x * 0.1 + z * 0.07);
-    return patch > 0 ? '#6a3a7a' : '#4a2a5a';
-  }
-  return p.ground;
+  // archipelago water
+  if (!islandAt(x, z)) return p.water;
+  // subtle field patchwork
+  const patch = Math.sin(x * 0.09 + z * 0.06) + Math.cos(z * 0.08 - x * 0.05);
+  if (t === 'festival') return patch > 0 ? '#6a3a7a' : '#4a2a5a';
+  if (patch > 0.6) return '#8ab86a';
+  if (patch > 0) return '#6fa36b';
+  if (patch > -0.6) return '#5a935a';
+  return '#4a7a4a';
 }
 
 function drawGround(ctx, f, course, cam, w, h) {
@@ -288,7 +292,7 @@ function worldFromRel(f, right, forward, course, r, d) {
 
 function drawTerrainFeatures(ctx, f, course, cam, w, h, time) {
   if (course.terrain === 'mountains') drawMountainPeaks(ctx, f, course, cam, w, h);
-  if (course.terrain === 'coast' || course.terrain === 'bay' || course.terrain === 'festival') drawVillage(ctx, f, course, cam, w, h, time);
+  if (course.terrain !== 'mountains' && course.terrain !== 'runway') drawVillage(ctx, f, course, cam, w, h, time);
   if (course.runway) { drawRunway(ctx, f, course, cam, w, h, time); drawTownLights(ctx, f, course, cam, w, h, time); }
   if (course.terrain === 'bay' || course.terrain === 'festival' || course.terrain === 'runway' || course.terrain === 'coast') drawLanterns(ctx, f, course, cam, w, h, time);
   drawShoreFoam(ctx, f, course, cam, w, h);
@@ -370,7 +374,11 @@ function drawMountainPeaks(ctx, f, course, cam, w, h) {
 
 function drawVillage(ctx, f, course, cam, w, h, time) {
   const houses = [
-    [55, 420], [75, 470], [95, 520], [40, 560], [80, 610],
+    [-95,130],[-75,150],[-55,170],[-100,190],[-60,210],
+    [25,300],[45,320],[65,340],[10,360],[50,380],
+    [-65,500],[-45,520],[-25,540],[-85,560],[-40,580],
+    [85,680],[105,700],[125,720],[70,740],[110,760],
+    [10,840],[30,860],[50,880],
   ];
   for (const [hx, hz] of houses) {
     const base = project(f, cam, hx, hz, 0, w, h);
@@ -520,6 +528,38 @@ function drawLanterns(ctx, f, course, cam, w, h, time) {
   }
 }
 
+function drawDropTargets(ctx, f, drops, cam, w, h, time) {
+  for (const d of drops) {
+    if (d.passed) continue;
+    const base = project(f, cam, d.x, d.z, 0, w, h);
+    if (!base) continue;
+    const r = 18 * base.scale;
+    // beacon pillar
+    const top = project(f, cam, d.x, d.z, 30, w, h);
+    if (top) {
+      ctx.strokeStyle = 'rgba(127,211,255,0.6)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(top.x, top.y);
+      ctx.lineTo(base.x, base.y);
+      ctx.stroke();
+    }
+    // concentric circles
+    for (let i = 0; i < 3; i++) {
+      ctx.strokeStyle = i === 0 ? 'rgba(255,210,90,0.95)' : 'rgba(127,211,255,0.5)';
+      ctx.lineWidth = i === 0 ? 3 : 1.5;
+      ctx.beginPath();
+      ctx.arc(base.x, base.y, r * (1 + i * 0.7), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,210,90,0.85)';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('DROP', base.x, base.y - r * 2.6);
+    ctx.textAlign = 'left';
+  }
+}
+
 function drawRings(ctx, f, rings, cam, w, h, time) {
   if (!rings) return;
   const nextIndex = rings.findIndex(r => !r.passed);
@@ -580,13 +620,13 @@ function drawRings(ctx, f, rings, cam, w, h, time) {
 }
 
 function drawAircraft(ctx, f, aircraft, w, h, time, cameraMode) {
-  const scale = cameraMode === 'cockpit' ? 0.72 : 1.0;
+  const scale = (cameraMode === 'cockpit' ? 0.72 : 1.0) * 1.15;
   const cx = w * 0.5;
   const cy = h * 0.70;
   const pitchShift = f.pitch * 8;
   ctx.save();
   ctx.translate(cx, cy + pitchShift);
-  ctx.rotate(f.roll * 0.6);
+  ctx.rotate(f.roll * 0.85);
 
   // shadow on ground
   ctx.fillStyle = 'rgba(0,0,0,0.26)';

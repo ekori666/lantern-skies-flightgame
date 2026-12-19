@@ -1,4 +1,4 @@
-# Lantern Skies
+# Garuda Sky Post
 
 A complete original flight game built for the make.fun bounty `best-flight-game-20261219-1200`.
 

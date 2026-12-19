@@ -16,7 +16,7 @@ const params = new URLSearchParams(location.search);
 const shotMode = params.get('shot');
 const shotSeed = parseInt(params.get('seed') || '1', 10) || 1;
 
-const STORAGE_KEY = 'lanternskies_v1';
+const STORAGE_KEY = 'garudaskypost_v1';
 function loadSave() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { return {}; }
 }
@@ -35,6 +35,10 @@ let course = COURSES[0];
 let aircraft = aircraftById(save.selectedAircraft);
 let flight = createFlight(aircraft);
 let rings = [];
+let drops = [];
+let cargo = [];
+let cargoDropped = 0;
+let dropAccuracy = [];
 let particles = [];
 let clouds = [];
 let score = 0;
@@ -81,12 +85,16 @@ function startCourse(index) {
   flight.windDir = windDirFor(course);
   course.windDir = flight.windDir;
   rings = course.rings.map(([x, y, z]) => ({ x, y, z, passed: false }));
+  drops = (course.drops || []).map(([x, y, z]) => ({ x, y, z, passed: false }));
+  cargo = [];
+  cargoDropped = 0;
+  dropAccuracy = [];
   particles = [];
   clouds = makeClouds(course);
   score = 0;
   elapsed = 0;
   crashReason = '';
-  missionText = 'Fly through 6 rings, then land gently';
+  missionText = 'RINGS 6 · DROPS 3 · LAND GENTLY';
   state = 'PLAYING';
   cameraMode = 'chase';
 }
@@ -101,6 +109,17 @@ function distance3(f, r) {
 }
 
 function allRingsPassed() { return rings.every(r => r.passed); }
+function allDropsDone() { return drops.length > 0 && drops.every(d => d.passed); }
+function dropCargo() {
+  if (state !== 'PLAYING') return;
+  const rad = flight.heading * Math.PI / 180;
+  const w = WEATHER[course.weather] || WEATHER.Clear;
+  const windDir = (course.windDir || 0) * Math.PI / 180;
+  const wx = Math.sin(windDir) * (w.wind) * 12;
+  const wz = Math.cos(windDir) * (w.wind) * 12;
+  cargo.push({ x: flight.x, z: flight.z, alt: flight.alt, vx: Math.sin(rad) * flight.speed * 90 + wx, vy: flight.vy, vz: Math.cos(rad) * flight.speed * 90 + wz, active: true });
+  chime(660, 0.1);
+}
 
 function completeWin() {
   winTime = elapsed;
@@ -182,7 +201,7 @@ canvas.addEventListener('click', (e) => {
   for (const b of buttons) {
     if (pointInButton(b, x, y)) { b.action(); return; }
   }
-  // title/courses etc handled by buttons
+  if (state === 'PLAYING') dropCargo();
 });
 
 canvas.addEventListener('mousemove', (e) => {
@@ -205,6 +224,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') toggleMute();
   if (e.code === 'KeyC') cameraMode = cameraMode === 'chase' ? 'cockpit' : 'chase';
   if (e.code === 'KeyL') autoLevel = !autoLevel;
+  if (e.code === 'KeyF') { if (state === 'PLAYING') dropCargo(); }
   if (e.code === 'Escape') {
     if (state === 'PLAYING') state = 'PAUSED';
   }
@@ -226,6 +246,8 @@ function setupShot() {
     flight.x = -60; flight.z = 250; flight.alt = 70; flight.speed = 0.62; flight.heading = 8; flight.roll = -0.4; flight.pitch = 0.05;
     for (const r of rings) r.y += 70;
     rings[0].passed = true; rings[1].passed = true;
+    if (drops[0]) drops[0].passed = true;
+    cargoDropped = 1;
     score = 230;
     elapsed = 42;
     // freeze updates
@@ -251,6 +273,8 @@ function setupShot() {
     startCourse(4);
     flight.x = 0; flight.z = 720; flight.alt = 62; flight.speed = 0.38; flight.heading = 0; flight.roll = 0; flight.pitch = -0.05;
     for (let i = 0; i < rings.length; i++) rings[i].passed = true;
+    for (const d of drops) d.passed = true;
+    cargoDropped = drops.length;
     score = 600;
     elapsed = 78;
     screenshotMode = true;
@@ -262,6 +286,8 @@ function setupShot() {
     selectedAircraft = 'sparrow';
     startCourse(0);
     for (let i = 0; i < rings.length; i++) rings[i].passed = true;
+    for (const d of drops) d.passed = true;
+    cargoDropped = drops.length;
     score = 1820;
     elapsed = 64;
     winStars = 3;
@@ -314,20 +340,55 @@ function frame(now) {
       }
     }
 
+    // cargo drop update
+    for (const c of cargo) {
+      if (!c.active) continue;
+      c.vy -= 18 * dt;
+      c.x += c.vx * dt;
+      c.z += c.vz * dt;
+      c.alt += c.vy * dt;
+      const th = terrainHeight(course, c.x, c.z);
+      if (c.alt <= th + 1) {
+        c.alt = th + 1;
+        c.active = false;
+        let best = null, bestD = 1e9;
+        for (const d of drops) {
+          if (d.passed) continue;
+          const dd = Math.hypot(d.x - c.x, d.z - c.z);
+          if (dd < bestD) { bestD = dd; best = d; }
+        }
+        if (best) {
+          const acc = Math.max(0, 1 - bestD / 28);
+          dropAccuracy.push(acc);
+          if (bestD <= 20) {
+            best.passed = true;
+            cargoDropped++;
+            score += 150 + Math.round(100 * acc);
+            chime(990, 0.15);
+          } else {
+            score += Math.round(40 * acc);
+            thump();
+          }
+        }
+      }
+    }
+
     // landing / crash checks
     if (flight.crashed) {
       crash(flight.crashReason);
     } else if (flight.landed) {
-      if (allRingsPassed()) {
+      if (allRingsPassed() && (drops.length === 0 || allDropsDone())) {
         // check runway zone for runway courses
         let ok = true;
         if (course.runway) {
-          if (Math.abs(flight.x) > 18 || flight.z < 880 || flight.z > 1120) ok = false;
+          if (Math.abs(flight.x) > 22 || flight.z < 860 || flight.z > 1160) ok = false;
         }
         if (ok) completeWin();
         else crash('Off-runway landing');
-      } else {
+      } else if (!allRingsPassed()) {
         crash('Landed before all rings');
+      } else {
+        crash('Missing cargo drops');
       }
       flight.landed = false;
     }
@@ -348,11 +409,11 @@ function frame(now) {
   ctx.clearRect(0, 0, W, H);
 
   if (state === 'TITLE') {
-    const renderState = { w: W, h: H, flight: demoFlight, course: COURSES[1], aircraft: aircraftById('kestrel'), rings: [], particles, clouds: titleClouds, cameraMode: 'chase', time: now / 1000, weather: WEATHER[COURSES[1].weather] };
+    const renderState = { w: W, h: H, flight: demoFlight, course: COURSES[1], aircraft: aircraftById('kestrel'), rings: [], drops: [], cargo: [], particles, clouds: titleClouds, cameraMode: 'chase', time: now / 1000, weather: WEATHER[COURSES[1].weather] };
 
     drawScene(ctx, renderState);
     // title card
-    const panelX = W * 0.5 - 400, panelY = 80, panelW = 800, panelH = 560;
+    const panelX = 40, panelY = 70, panelW = Math.round(W * 0.55), panelH = 590;
     ctx.fillStyle = 'rgba(0,0,0,0.62)';
     ctx.fillRect(panelX, panelY, panelW, panelH);
     ctx.strokeStyle = '#7fd3ff';
@@ -361,10 +422,13 @@ function frame(now) {
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 44px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('LANTERN SKIES', W * 0.5, panelY + 50);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 40px sans-serif';
+    ctx.fillText('GARUDA SKY POST', panelX + 30, panelY + 50);
     ctx.fillStyle = '#ffd38a';
-    ctx.font = 'bold 18px sans-serif';
-    ctx.fillText('6 courses · 4 aircraft · 36 rings', W * 0.5, panelY + 95);
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText('6 courses · 4 aircraft · 36 rings · 18 cargo drops', panelX + 30, panelY + 95);
     ctx.fillStyle = '#eaf2ff';
     ctx.font = '16px sans-serif';
     ctx.textAlign = 'left';
@@ -384,21 +448,21 @@ function frame(now) {
     const maxW = panelW - 60;
     ctx.fillStyle = '#eaf2ff';
     ctx.font = '16px sans-serif';
-    for (const line of ['You are a lantern courier pilot. Six courses carry you from dawn coasts to a festival finale.', 'Fly through glowing rings in order, then land gently on the lit runway.', 'Wind, storms and thin mountain air stand between you and the last lantern.']) {
+    for (const line of ['You are a mail pilot over the Indonesian archipelago. Six courses carry cargo from Bali Strait to the Lantern Festival.', 'Fly through glowing rings in order, drop cargo on island targets, then land gently on the lit runway.', 'Volcanoes, storms and harbour winds stand between you and the last delivery.']) {
       for (const wline of wrap(line, maxW)) { ctx.fillText(wline, panelX + 30, yy); yy += 22; }
     }
     yy += 6;
     ctx.fillStyle = '#b7c7e6';
     ctx.font = '15px sans-serif';
-    for (const line of ['Rules: pass rings in order. Land gently on the touchdown zone. Stall or crash ends the run.', 'Fairness: every ring is reachable at cruise speed; wind is shown before it pushes you — no hidden failures.']) {
+    for (const line of ['Rules: pass rings in order. Drop cargo on the target circles. Land gently on the touchdown zone. Stall or crash ends the run.', 'Fairness: ring, drop target and wind arrow are shown before the release point; no hidden failures.']) {
       for (const wline of wrap(line, maxW)) { ctx.fillText(wline, panelX + 30, yy); yy += 20; }
     }
     ctx.textAlign = 'center';
-    const btnY = panelY + panelH - 160;
-    addButton(W * 0.5 - 260, btnY, 150, 44, 'Play', () => { state = 'COURSES'; });
-    addButton(W * 0.5 - 75, btnY, 150, 44, 'Courses', () => { state = 'COURSES'; });
-    addButton(W * 0.5 + 110, btnY, 150, 44, 'Aircraft', () => { state = 'AIRCRAFT'; });
-    addButton(W * 0.5 - 75, btnY + 52, 150, 44, 'How to fly', () => { state = 'PAUSED'; });
+    const btnY = panelY + panelH - 150;
+    addButton(panelX + 30, btnY, 150, 44, 'Play', () => { state = 'COURSES'; });
+    addButton(panelX + 190, btnY, 150, 44, 'Courses', () => { state = 'COURSES'; });
+    addButton(panelX + 350, btnY, 150, 44, 'Aircraft', () => { state = 'AIRCRAFT'; });
+    addButton(panelX + 190, btnY + 52, 150, 44, 'How to fly', () => { state = 'PAUSED'; });
   } else if (state === 'COURSES') {
     // background
     ctx.fillStyle = '#0a1020';
@@ -510,13 +574,13 @@ function frame(now) {
     addButton(W * 0.5 - 260, H - 70, 170, 44, 'Back', () => { state = 'COURSES'; });
     addButton(W * 0.5 + 90, H - 70, 170, 44, 'Start Flight', () => { startCourse(selectedCourse); });
   } else if (state === 'PLAYING') {
-    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel };
+    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo };
     drawScene(ctx, renderState);
     drawHUD(ctx, renderState);
     // ring burst particles already in particles
   } else if (state === 'PAUSED') {
     // draw scene frozen
-    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel };
+    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo };
     drawScene(ctx, renderState);
     drawHUD(ctx, renderState);
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
@@ -539,7 +603,7 @@ function frame(now) {
     addButton(W * 0.5 - 75, 420, 150, 44, 'Restart', () => { resetRun(); });
     addButton(W * 0.5 + 110, 420, 150, 44, 'Menu', () => { state = 'TITLE'; });
   } else if (state === 'WIN') {
-    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel };
+    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo };
     drawScene(ctx, renderState);
     drawHUD(ctx, renderState);
     ctx.fillStyle = 'rgba(0,0,0,0.62)';
@@ -554,6 +618,9 @@ function frame(now) {
     ctx.font = '20px sans-serif';
     ctx.fillText('Time ' + Math.round(winTime) + 's', W * 0.5, 275);
     ctx.fillText('Score ' + Math.round(winScore), W * 0.5, 305);
+    ctx.fillStyle = '#eaf2ff';
+    ctx.font = '18px sans-serif';
+    ctx.fillText('Drops ' + cargoDropped + '/' + drops.length + ' · Rings ' + rings.filter(r=>r.passed).length + '/' + rings.length, W * 0.5, 335);
     ctx.fillStyle = '#ffd38a';
     ctx.font = '28px sans-serif';
     ctx.fillText('★'.repeat(winStars) + '☆'.repeat(3 - winStars), W * 0.5, 345);
@@ -564,7 +631,7 @@ function frame(now) {
     });
     addButton(W * 0.5 + 110, 420, 150, 44, 'Menu', () => { state = 'TITLE'; });
   } else if (state === 'CRASH') {
-    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel };
+    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo };
     drawScene(ctx, renderState);
     drawHUD(ctx, renderState);
     ctx.fillStyle = 'rgba(0,0,0,0.62)';

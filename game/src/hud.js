@@ -1,6 +1,6 @@
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function drawHUD(ctx, state) {
-  const { w, h, flight: f, course, aircraft, rings, score, time, elapsed, mission } = state;
+  const { w, h, flight: f, course, aircraft, rings, drops, cargo, score, time, elapsed, mission } = state;
   ctx.save();
   ctx.textBaseline = 'top';
 
@@ -9,10 +9,14 @@ export function drawHUD(ctx, state) {
   ctx.fillRect(0, 0, w, 46);
   ctx.fillStyle = '#eaf2ff';
   ctx.font = 'bold 18px sans-serif';
-  ctx.fillText(course.name.toUpperCase(), 18, 12);
-  ctx.font = '14px sans-serif';
-  ctx.fillStyle = '#b7c7e6';
-  ctx.fillText(mission || 'Fly through rings, then land gently', 18, 32);
+  ctx.fillText(course.name.toUpperCase(), 18, 10);
+  const passed = rings ? rings.filter(r => r.passed).length : 0;
+  const total = rings ? rings.length : 6;
+  const ddone = drops ? drops.filter(d => d.passed).length : 0;
+  const dtotal = drops ? drops.length : 3;
+  ctx.font = 'bold 14px sans-serif';
+  ctx.fillStyle = '#ffd38a';
+  ctx.fillText(`RING ${passed}/${total}  ·  DROP ${ddone}/${dtotal}`, 18, 32);
 
   // timer & score top center
   ctx.textAlign = 'center';
@@ -25,8 +29,6 @@ export function drawHUD(ctx, state) {
   ctx.textAlign = 'left';
 
   // ring counter top right
-  const passed = rings ? rings.filter(r => r.passed).length : 0;
-  const total = rings ? rings.length : 6;
   const next = rings ? rings.find(r => !r.passed) : null;
   const dist = next ? Math.round(distance3(f, next)) : 0;
   ctx.textAlign = 'right';
@@ -116,6 +118,20 @@ export function drawHUD(ctx, state) {
     ctx.font = 'bold 12px sans-serif';
     ctx.fillText('BOOST', tx - 18, ty + 232);
   }
+
+  // wind arrow
+  const wdir = (course.windDir || 0) * Math.PI / 180;
+  const wx = Math.sin(wdir), wz = Math.cos(wdir);
+  const aw = 90, ah = h * 0.12;
+  ctx.strokeStyle = '#7fd3ff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(aw, ah);
+  ctx.lineTo(aw + wx * 18, ah - wz * 18);
+  ctx.stroke();
+  ctx.fillStyle = '#7fd3ff';
+  ctx.font = '10px sans-serif';
+  ctx.fillText('WIND', aw - 14, ah + 14);
 
   if (state.autoLevel) {
     ctx.fillStyle = 'rgba(127,211,255,0.9)';
