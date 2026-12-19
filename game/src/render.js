@@ -119,18 +119,18 @@ function drawCloud(ctx, c, f, w, h, course) {
   const y = c.y;
   const tint = course.terrain === 'night' || course.terrain === 'runway' ? '40,60,90' : (course.terrain === 'mountains' ? '235,245,255' : '255,200,170');
   ctx.save();
-  ctx.globalAlpha = 0.18;
+  ctx.globalAlpha = 0.14;
   for (let i = 0; i < 3; i++) {
     const rr = c.r * (1.1 - i * 0.22);
     const oy = i * 6;
-    ctx.fillStyle = `rgba(${tint},0.5)`;
+    ctx.fillStyle = `rgba(${tint},0.4)`;
     ctx.beginPath();
     ctx.ellipse(baseX, y + oy, rr, rr * 0.42, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   // flat bottom
   ctx.globalAlpha = 0.22;
-  ctx.fillStyle = `rgba(${tint},0.35)`;
+  ctx.fillStyle = `rgba(${tint},0.25)`;
   ctx.fillRect(baseX - c.r * 1.1, y + 2, c.r * 2.2, c.r * 0.25);
   ctx.restore();
 }
@@ -194,10 +194,10 @@ function terrainColor(course, x, z, height) {
     return patch > 0 ? '#7ab86a' : '#6fa36b';
   }
   if (t === 'bay') {
-    if (Math.abs(x) > 98) return p.water;
-    if (Math.abs(x) > 86) return '#3a4a6e';
-    const patch = Math.sin(x * 0.09 + z * 0.04);
-    return patch > 0 ? '#4a3a5e' : '#3a2a4e';
+    if (Math.abs(x) > 96) return p.water;
+    if (Math.abs(x) > 82) return '#5a4a6e';
+    const patch = Math.sin(x * 0.12 + z * 0.09) + Math.cos(z * 0.07);
+    return patch > 0 ? '#4a3a5e' : '#5a4a6e';
   }
   if (t === 'mountains') {
     if (height > 42) return '#f2f6ff';
@@ -289,7 +289,7 @@ function worldFromRel(f, right, forward, course, r, d) {
 function drawTerrainFeatures(ctx, f, course, cam, w, h, time) {
   if (course.terrain === 'mountains') drawMountainPeaks(ctx, f, course, cam, w, h);
   if (course.terrain === 'coast' || course.terrain === 'bay' || course.terrain === 'festival') drawVillage(ctx, f, course, cam, w, h, time);
-  if (course.runway) drawRunway(ctx, f, course, cam, w, h, time);
+  if (course.runway) { drawRunway(ctx, f, course, cam, w, h, time); drawTownLights(ctx, f, course, cam, w, h, time); }
   if (course.terrain === 'bay' || course.terrain === 'festival' || course.terrain === 'runway' || course.terrain === 'coast') drawLanterns(ctx, f, course, cam, w, h, time);
   drawShoreFoam(ctx, f, course, cam, w, h);
 }
@@ -335,14 +335,14 @@ function drawMountainPeaks(ctx, f, course, cam, w, h) {
     }
     // pine forest texture on lower slopes
     if (height < 42) {
-      ctx.fillStyle = 'rgba(20,50,30,0.6)';
-      for (let j = 0; j < 5; j++) {
-        const tx = baseLeft.x + (baseRight.x - baseLeft.x) * (j / 4);
-        const ty = baseLeft.y + 4 + Math.sin(j) * 3;
+      ctx.fillStyle = 'rgba(20,50,30,0.7)';
+      for (let j = 0; j < 9; j++) {
+        const tx = baseLeft.x + (baseRight.x - baseLeft.x) * (j / 8);
+        const ty = baseLeft.y + 2 + Math.sin(j * 1.3) * 2;
         ctx.beginPath();
         ctx.moveTo(tx, ty);
-        ctx.lineTo(tx - 3, ty + 8);
-        ctx.lineTo(tx + 3, ty + 8);
+        ctx.lineTo(tx - 2, ty + 6);
+        ctx.lineTo(tx + 2, ty + 6);
         ctx.closePath();
         ctx.fill();
       }
@@ -400,7 +400,7 @@ function drawShoreFoam(ctx, f, course, cam, w, h) {
 }
 
 function drawRunway(ctx, f, course, cam, w, h, time) {
-  const cx = 0, cz = 1000, len = 240, halfW = 13;
+  const cx = 0, cz = 1000, len = 250, halfW = 60;
   const corners = [
     [cx - halfW, cz - len / 2],
     [cx + halfW, cz - len / 2],
@@ -449,6 +449,22 @@ function drawRunway(ctx, f, course, cam, w, h, time) {
   }
 }
 
+function drawTownLights(ctx, f, course, cam, w, h, time) {
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 18; i++) {
+      const z = 760 + i * 34;
+      const x = side * (70 + (i % 3) * 12);
+      const pt = project(f, cam, x, z, 2, w, h);
+      if (!pt) continue;
+      const glow = 0.5 + 0.5 * Math.sin(time * 2 + i + side);
+      ctx.fillStyle = side < 0 ? `rgba(255,180,90,${0.5 * glow})` : `rgba(120,180,255,${0.5 * glow})`;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 2.2 * pt.scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
 function drawLanterns(ctx, f, course, cam, w, h, time) {
   const spacing = course.terrain === 'bay' ? 52 : 60;
   for (let i = 0; i < 18; i++) {
@@ -471,7 +487,7 @@ function drawLanterns(ctx, f, course, cam, w, h, time) {
       g.addColorStop(1, 'rgba(255,120,40,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(lp.x, lp.y, 18 * lp.scale, 0, Math.PI * 2);
+      ctx.arc(lp.x, lp.y, 10 * lp.scale, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -539,168 +555,170 @@ function drawRings(ctx, f, rings, cam, w, h, time) {
 function drawAircraft(ctx, f, aircraft, w, h, time, cameraMode) {
   const scale = cameraMode === 'cockpit' ? 0.72 : 1.0;
   const cx = w * 0.5;
-  const cy = h * 0.62;
+  const cy = h * 0.70;
+  const pitchShift = f.pitch * 8;
   ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(f.roll * 0.42);
+  ctx.translate(cx, cy + pitchShift);
+  ctx.rotate(f.roll * 0.6);
 
   // shadow on ground
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.fillStyle = 'rgba(0,0,0,0.26)';
   ctx.beginPath();
-  ctx.ellipse(0, 128 * scale, 135 * scale, 24 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 92 * scale, 130 * scale, 22 * scale, 0, 0, Math.PI * 2);
   ctx.fill();
 
   const color = aircraft.color;
   const accent = aircraft.accent;
 
-  // wings (rear view, dihedral, tips slightly up)
-  const wingGrad = ctx.createLinearGradient(-170 * scale, 0, 170 * scale, 0);
-  wingGrad.addColorStop(0, shade(color, -0.22));
+  // main wings: tapered polygons, dihedral tips slightly up
+  const wingGrad = ctx.createLinearGradient(-180 * scale, 0, 180 * scale, 0);
+  wingGrad.addColorStop(0, shade(color, -0.24));
   wingGrad.addColorStop(0.5, color);
-  wingGrad.addColorStop(1, shade(color, -0.22));
+  wingGrad.addColorStop(1, shade(color, -0.24));
   ctx.fillStyle = wingGrad;
+  // left wing
   ctx.beginPath();
-  ctx.moveTo(-16 * scale, -18 * scale);
-  ctx.lineTo(-170 * scale, -34 * scale);
-  ctx.lineTo(-150 * scale, -16 * scale);
-  ctx.lineTo(-14 * scale, 0 * scale);
+  ctx.moveTo(-12 * scale, 17 * scale);
+  ctx.lineTo(-180 * scale, -11 * scale);
+  ctx.lineTo(-180 * scale, -25 * scale);
+  ctx.lineTo(-12 * scale, -17 * scale);
   ctx.closePath();
   ctx.fill();
+  // right wing
   ctx.beginPath();
-  ctx.moveTo(16 * scale, -18 * scale);
-  ctx.lineTo(170 * scale, -34 * scale);
-  ctx.lineTo(150 * scale, -16 * scale);
-  ctx.lineTo(14 * scale, 0 * scale);
+  ctx.moveTo(12 * scale, 17 * scale);
+  ctx.lineTo(180 * scale, -11 * scale);
+  ctx.lineTo(180 * scale, -25 * scale);
+  ctx.lineTo(12 * scale, -17 * scale);
   ctx.closePath();
   ctx.fill();
-  // wing stripes
+  // wing stripes near tips
   ctx.strokeStyle = accent;
   ctx.lineWidth = 3 * scale;
   ctx.beginPath();
-  ctx.moveTo(-150 * scale, -24 * scale);
-  ctx.lineTo(-30 * scale, -10 * scale);
-  ctx.moveTo(150 * scale, -24 * scale);
-  ctx.lineTo(30 * scale, -10 * scale);
+  ctx.moveTo(-150 * scale, -18 * scale);
+  ctx.lineTo(-110 * scale, -18 * scale);
+  ctx.moveTo(150 * scale, -18 * scale);
+  ctx.lineTo(110 * scale, -18 * scale);
   ctx.stroke();
+  // nav lights
+  ctx.fillStyle = '#ff3333';
+  ctx.beginPath();
+  ctx.arc(-180 * scale, -18 * scale, 4 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#33ff66';
+  ctx.beginPath();
+  ctx.arc(180 * scale, -18 * scale, 4 * scale, 0, Math.PI * 2);
+  ctx.fill();
 
-  // horizontal stabilisers near tail
+  // horizontal stabilisers at bottom
   ctx.fillStyle = shade(color, -0.08);
   ctx.beginPath();
-  ctx.moveTo(-8 * scale, 78 * scale);
-  ctx.lineTo(-52 * scale, 68 * scale);
-  ctx.lineTo(-46 * scale, 78 * scale);
-  ctx.lineTo(-8 * scale, 84 * scale);
+  ctx.moveTo(-6 * scale, 40 * scale);
+  ctx.lineTo(-65 * scale, 30 * scale);
+  ctx.lineTo(-60 * scale, 38 * scale);
+  ctx.lineTo(-6 * scale, 46 * scale);
   ctx.closePath();
   ctx.fill();
   ctx.beginPath();
-  ctx.moveTo(8 * scale, 78 * scale);
-  ctx.lineTo(52 * scale, 68 * scale);
-  ctx.lineTo(46 * scale, 78 * scale);
-  ctx.lineTo(8 * scale, 84 * scale);
+  ctx.moveTo(6 * scale, 40 * scale);
+  ctx.lineTo(65 * scale, 30 * scale);
+  ctx.lineTo(60 * scale, 38 * scale);
+  ctx.lineTo(6 * scale, 46 * scale);
   ctx.closePath();
   ctx.fill();
 
-  // fuselage (tail larger, nose smaller)
-  const fusGrad = ctx.createLinearGradient(0, -145 * scale, 0, 105 * scale);
-  fusGrad.addColorStop(0, shade(color, 0.22));
+  // fuselage: short, foreshortened ellipse
+  const fusH = 96 * scale;
+  const fusGrad = ctx.createLinearGradient(0, -fusH / 2, 0, fusH / 2);
+  fusGrad.addColorStop(0, shade(color, 0.24));
   fusGrad.addColorStop(0.45, color);
-  fusGrad.addColorStop(1, shade(color, -0.32));
+  fusGrad.addColorStop(1, shade(color, -0.34));
   ctx.fillStyle = fusGrad;
   ctx.beginPath();
-  ctx.moveTo(0, -150 * scale);
-  ctx.lineTo(10 * scale, -40 * scale);
-  ctx.lineTo(16 * scale, 85 * scale);
-  ctx.lineTo(0, 112 * scale);
-  ctx.lineTo(-16 * scale, 85 * scale);
-  ctx.lineTo(-10 * scale, -40 * scale);
-  ctx.closePath();
+  ctx.ellipse(0, 10 * scale, 27 * scale, fusH / 2, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // canopy mid-fuselage
-  const canGrad = ctx.createRadialGradient(-3 * scale, -62 * scale, 2, 0, -58 * scale, 16 * scale);
+  // canopy on upper fuselage
+  const canGrad = ctx.createRadialGradient(-3 * scale, -12 * scale, 2, 0, -8 * scale, 16 * scale);
   canGrad.addColorStop(0, 'rgba(180,230,255,0.95)');
   canGrad.addColorStop(1, 'rgba(60,120,180,0.72)');
   ctx.fillStyle = canGrad;
   ctx.beginPath();
-  ctx.ellipse(0, -58 * scale, 9 * scale, 18 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -8 * scale, 11 * scale, 17 * scale, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.55)';
   ctx.beginPath();
-  ctx.ellipse(-3 * scale, -66 * scale, 3 * scale, 7 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(-3 * scale, -16 * scale, 3 * scale, 6 * scale, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // vertical tail fin
   ctx.fillStyle = shade(color, -0.12);
   ctx.beginPath();
-  ctx.moveTo(0, 70 * scale);
-  ctx.lineTo(-18 * scale, 112 * scale);
-  ctx.lineTo(0, 104 * scale);
+  ctx.moveTo(-10 * scale, 42 * scale);
+  ctx.lineTo(0, -54 * scale);
+  ctx.lineTo(10 * scale, 42 * scale);
   ctx.closePath();
   ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
   ctx.beginPath();
-  ctx.moveTo(0, 70 * scale);
-  ctx.lineTo(18 * scale, 112 * scale);
-  ctx.lineTo(0, 104 * scale);
+  ctx.moveTo(-3 * scale, -46 * scale);
+  ctx.lineTo(0, -54 * scale);
+  ctx.lineTo(3 * scale, -46 * scale);
   ctx.closePath();
   ctx.fill();
-
-  // nose + prop/exhaust
-  if (aircraft.id === 'kestrel' || aircraft.id === 'albatross') {
-    const g = ctx.createRadialGradient(0, -155 * scale, 2, 0, -165 * scale, 22 * scale);
-    g.addColorStop(0, 'rgba(120,200,255,0.9)');
-    g.addColorStop(1, 'rgba(120,200,255,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, -160 * scale, 22 * scale, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    ctx.strokeStyle = 'rgba(230,230,230,0.5)';
-    ctx.lineWidth = 3 * scale;
-    const ang = time * 30;
-    ctx.save();
-    ctx.translate(0, -150 * scale);
-    ctx.rotate(ang);
-    ctx.beginPath();
-    ctx.moveTo(-20 * scale, 0);
-    ctx.lineTo(20 * scale, 0);
-    ctx.moveTo(0, -20 * scale);
-    ctx.lineTo(0, 20 * scale);
-    ctx.stroke();
-    ctx.restore();
-    ctx.strokeStyle = 'rgba(200,200,200,0.22)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(0, -150 * scale, 24 * scale, 0, Math.PI * 2);
-    ctx.stroke();
-  }
 
   // landing gear
   ctx.strokeStyle = '#222';
   ctx.lineWidth = 2 * scale;
   ctx.beginPath();
-  ctx.moveTo(-10 * scale, 95 * scale);
-  ctx.lineTo(-10 * scale, 118 * scale);
-  ctx.moveTo(10 * scale, 95 * scale);
-  ctx.lineTo(10 * scale, 118 * scale);
+  ctx.moveTo(-12 * scale, 50 * scale);
+  ctx.lineTo(-12 * scale, 72 * scale);
+  ctx.moveTo(12 * scale, 50 * scale);
+  ctx.lineTo(12 * scale, 72 * scale);
   ctx.stroke();
   ctx.fillStyle = '#111';
   ctx.beginPath();
-  ctx.arc(-10 * scale, 120 * scale, 5 * scale, 0, Math.PI * 2);
-  ctx.arc(10 * scale, 120 * scale, 5 * scale, 0, Math.PI * 2);
+  ctx.arc(-12 * scale, 74 * scale, 5 * scale, 0, Math.PI * 2);
+  ctx.arc(12 * scale, 74 * scale, 5 * scale, 0, Math.PI * 2);
   ctx.fill();
 
-  // nav lights
-  ctx.fillStyle = '#ff3333';
+  // prop blur or exhaust (small, peeking above fuselage)
+  if (aircraft.id === 'kestrel' || aircraft.id === 'albatross') {
+    const g = ctx.createRadialGradient(0, -46 * scale, 2, 0, -52 * scale, 16 * scale);
+    g.addColorStop(0, 'rgba(120,200,255,0.85)');
+    g.addColorStop(1, 'rgba(120,200,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, -48 * scale, 16 * scale, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = 'rgba(230,230,230,0.45)';
+    ctx.lineWidth = 2.5 * scale;
+    const ang = time * 30;
+    ctx.save();
+    ctx.translate(0, -46 * scale);
+    ctx.rotate(ang);
+    ctx.beginPath();
+    ctx.moveTo(-16 * scale, 0);
+    ctx.lineTo(16 * scale, 0);
+    ctx.moveTo(0, -16 * scale);
+    ctx.lineTo(0, 16 * scale);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // exhaust/contrail wisps from wing roots
+  ctx.fillStyle = 'rgba(220,220,220,0.22)';
   ctx.beginPath();
-  ctx.arc(-165 * scale, -28 * scale, 4 * scale, 0, Math.PI * 2);
+  ctx.ellipse(-12 * scale, 8 * scale, 8 * scale, 4 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(12 * scale, 8 * scale, 8 * scale, 4 * scale, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#33ff66';
-  ctx.beginPath();
-  ctx.arc(165 * scale, -28 * scale, 4 * scale, 0, Math.PI * 2);
-  ctx.fill();
+
+  // tail light
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.arc(0, 112 * scale, 3 * scale, 0, Math.PI * 2);
+  ctx.arc(0, 56 * scale, 3 * scale, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.restore();

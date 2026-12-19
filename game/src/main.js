@@ -223,7 +223,8 @@ function setupShot() {
     selectedAircraft = 'kestrel';
     startCourse(1);
     // set a mid-flight state
-    flight.x = -30; flight.z = 320; flight.alt = 95; flight.speed = 0.62; flight.heading = 12; flight.roll = 0.35; flight.pitch = 0.05;
+    flight.x = -30; flight.z = 320; flight.alt = 40; flight.speed = 0.62; flight.heading = 12; flight.roll = -0.4; flight.pitch = 0.05;
+    for (const r of rings) r.y += 70;
     rings[0].passed = true; rings[1].passed = true;
     score = 230;
     elapsed = 42;
@@ -236,7 +237,8 @@ function setupShot() {
     selectedCourse = shotMode === 'storm' ? 3 : 2;
     selectedAircraft = 'sparrow';
     startCourse(selectedCourse);
-    flight.x = 10; flight.z = 280; flight.alt = 150; flight.speed = 0.5; flight.heading = 8; flight.roll = -0.25; flight.pitch = 0.12;
+    flight.x = 10; flight.z = 280; flight.alt = 60; flight.speed = 0.5; flight.heading = 8; flight.roll = -0.25; flight.pitch = 0.12;
+    for (const r of rings) r.y += 90;
     rings[0].passed = true;
     score = 120;
     elapsed = 38;
