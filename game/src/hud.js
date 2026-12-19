@@ -166,35 +166,6 @@ export function drawHUD(ctx, state) {
   ctx.font = '13px sans-serif';
   ctx.fillText('deg', w - 60, baseY + 52);
 
-  // compass strip at very bottom
-  const cy2 = h - 12;
-  ctx.fillStyle = 'rgba(0,0,0,0.5)';
-  ctx.fillRect(0, cy2 - 14, w, 16);
-  ctx.strokeStyle = '#b7c7e6';
-  ctx.beginPath();
-  ctx.moveTo(0, cy2 - 14);
-  ctx.lineTo(w, cy2 - 14);
-  ctx.stroke();
-  ctx.fillStyle = '#eaf2ff';
-  ctx.font = '11px sans-serif';
-  ctx.textAlign = 'center';
-  for (let deg = 0; deg < 360; deg += 15) {
-    const rel = ((deg - f.heading + 540) % 360) - 180;
-    const x = w * 0.5 + rel * (w / 90);
-    if (x < 0 || x > w) continue;
-    ctx.fillRect(x, cy2 - 14, 1, (deg % 90 === 0) ? 10 : 5);
-    if (deg % 45 === 0) ctx.fillText(String(deg).padStart(3, '0'), x, cy2 - 26);
-  }
-  // heading marker
-  ctx.fillStyle = '#ffd38a';
-  ctx.beginPath();
-  ctx.moveTo(w * 0.5, cy2 - 14);
-  ctx.lineTo(w * 0.5 - 6, cy2 - 24);
-  ctx.lineTo(w * 0.5 + 6, cy2 - 24);
-  ctx.closePath();
-  ctx.fill();
-  ctx.textAlign = 'left';
-
   // warnings
   ctx.textAlign = 'center';
   if (f.stall) {

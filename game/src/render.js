@@ -22,57 +22,43 @@ export function project(f, cam, x, z, y, w, h) {
 export function drawScene(ctx, state) {
   const { w, h, flight: f, course, aircraft, rings, particles, clouds, cameraMode, time } = state;
   const cam = cameraMode === 'cockpit'
-    ? { back: 4, focal: 520, height: f.alt + 1.5, horizon: 0.46, pitchShift: 90 }
-    : { back: 18, focal: 480, height: f.alt + 12, horizon: 0.42, pitchShift: 110 };
+    ? { back: 4, focal: 560, height: f.alt + 1.5, horizon: 0.46, pitchShift: 90 }
+    : { back: 16, focal: 520, height: f.alt + 11, horizon: 0.40, pitchShift: 105 };
 
-  // sky
   const p = course.palette;
-  const grad = ctx.createLinearGradient(0, 0, 0, h * 0.55);
+  // sky
+  const grad = ctx.createLinearGradient(0, 0, 0, h * 0.62);
   grad.addColorStop(0, p.skyTop);
-  grad.addColorStop(1, p.skyBot);
+  grad.addColorStop(0.55, p.skyBot);
+  grad.addColorStop(1, shade(p.skyBot, -0.15));
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  // sun/moon
-  const sx = w * 0.72, sy = h * 0.18;
-  const sunGrad = ctx.createRadialGradient(sx, sy, 2, sx, sy, 60);
-  sunGrad.addColorStop(0, p.sun);
-  sunGrad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = sunGrad;
-  ctx.fillRect(sx - 80, sy - 80, 160, 160);
+  // stars / moon for night and festival
+  if (course.terrain === 'runway' || course.terrain === 'festival' || course.terrain === 'bay') {
+    drawStars(ctx, w, h, course);
+  }
 
-  // clouds
+  // sun / moon glow
+  drawSun(ctx, w, h, p, course);
+
+  // puffy clouds
   for (const c of clouds) {
-    const cx = ((c.x - f.x * 0.3) % w + w) % w;
-    const cy = c.y;
-    ctx.fillStyle = 'rgba(255,255,255,0.18)';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, c.r, c.r * 0.45, 0, 0, Math.PI * 2);
-    ctx.fill();
+    drawCloud(ctx, c, f, w, h);
   }
 
-  // ground grid
+  // ground fills the lower frame
   drawGround(ctx, f, course, cam, w, h);
-
-  // mountains as verticals for mountain terrain
-  if (course.terrain === 'mountains') drawMountainPeaks(ctx, f, course, cam, w, h);
-
-  // runway
-  if (course.runway) drawRunway(ctx, f, course, cam, w, h, time);
-
-  // lantern strings
-  if (course.terrain === 'bay' || course.terrain === 'festival' || course.terrain === 'runway') {
-    drawLanterns(ctx, f, course, cam, w, h, time);
-  }
+  drawTerrainFeatures(ctx, f, course, cam, w, h, time);
 
   // rings
   drawRings(ctx, f, rings, cam, w, h, time);
 
-  // particles (world-space handled as screen-space by caller? draw all)
+  // particles
   if (state.particles) {
     for (const pt of state.particles) {
       if (pt.screen) {
-        ctx.globalAlpha = pt.life;
+        ctx.globalAlpha = Math.max(0, pt.life);
         ctx.fillStyle = pt.color;
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
@@ -83,49 +69,122 @@ export function drawScene(ctx, state) {
   }
 
   // aircraft
-  drawAircraft(ctx, f, aircraft, w, h, time);
+  drawAircraft(ctx, f, aircraft, w, h, time, cameraMode);
 
-  // speed lines at boost
+  // speed lines
   if (f.boost > 0.1) drawSpeedLines(ctx, w, h, f.boost);
+}
+
+function shade(hex, amt) {
+  // simple hex shade
+  const c = hex.replace('#', '');
+  const num = parseInt(c, 16);
+  let r = (num >> 16) & 255, g = (num >> 8) & 255, b = num & 255;
+  r = clamp(Math.round(r + amt * 255), 0, 255);
+  g = clamp(Math.round(g + amt * 255), 0, 255);
+  b = clamp(Math.round(b + amt * 255), 0, 255);
+  return `rgb(${r},${g},${b})`;
+}
+
+function drawStars(ctx, w, h, course) {
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  for (let i = 0; i < 40; i++) {
+    const x = (i * 137) % w;
+    const y = (i * 79) % (h * 0.45);
+    const s = (i % 3) + 1;
+    ctx.beginPath();
+    ctx.arc(x, y, s * 0.7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawSun(ctx, w, h, p, course) {
+  const sx = w * 0.74, sy = h * 0.17;
+  const r = course.terrain === 'runway' ? 26 : 42;
+  const glow = ctx.createRadialGradient(sx, sy, 2, sx, sy, r * 4);
+  glow.addColorStop(0, p.sun);
+  glow.addColorStop(0.35, p.sun + 'aa');
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(sx - r * 4, sy - r * 4, r * 8, r * 8);
+  ctx.fillStyle = p.sun;
+  ctx.beginPath();
+  ctx.arc(sx, sy, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawCloud(ctx, c, f, w, h) {
+  // puffy multi-circle cloud
+  const baseX = ((c.x - f.x * 0.25) % (w * 1.4) + w * 1.4) % (w * 1.4) - w * 0.2;
+  const y = c.y;
+  ctx.save();
+  ctx.globalAlpha = 0.72;
+  const puffs = 5;
+  for (let i = 0; i < puffs; i++) {
+    const ox = (i - 2) * (c.r * 0.55);
+    const oy = Math.sin(i * 1.3) * c.r * 0.25;
+    const rr = c.r * (0.55 + (i % 2) * 0.18);
+    // shadow
+    ctx.fillStyle = 'rgba(120,130,150,0.35)';
+    ctx.beginPath();
+    ctx.arc(baseX + ox + 3, y + oy + 4, rr, 0, Math.PI * 2);
+    ctx.fill();
+    // body
+    ctx.fillStyle = 'rgba(245,248,255,0.85)';
+    ctx.beginPath();
+    ctx.arc(baseX + ox, y + oy, rr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function terrainColor(course, x, z, height) {
   const p = course.palette;
   const t = course.terrain;
   if (t === 'coast') {
-    if (x < -70) return p.water;
-    if (height > 2) return '#7a9a6a';
-    return '#8fc07a';
+    if (x < -72) return p.water;
+    if (x < -60) return '#d9c9a3';
+    if (height > 6) return '#5fa06a';
+    // patchwork fields
+    const patch = Math.sin(x * 0.08 + z * 0.05);
+    return patch > 0 ? '#7ab86a' : '#6fa36b';
   }
   if (t === 'bay') {
-    if (Math.abs(x) > 110) return p.water;
-    return height > 1 ? '#4a3a5e' : '#3a2a4e';
+    if (Math.abs(x) > 98) return p.water;
+    if (Math.abs(x) > 86) return '#3a4a6e';
+    const patch = Math.sin(x * 0.09 + z * 0.04);
+    return patch > 0 ? '#4a3a5e' : '#3a2a4e';
   }
   if (t === 'mountains') {
-    if (height > 35) return '#dfe6f2';
-    if (height > 18) return '#8a96a8';
-    return '#5a6f5a';
+    if (height > 42) return '#f2f6ff';
+    if (height > 24) return '#9aa8bc';
+    if (height > 8) return '#5a6f5a';
+    return '#4a5f4a';
   }
   if (t === 'isles') {
-    const island = Math.sin(x * 0.02) * Math.cos(z * 0.02) > 0.3;
-    return island ? '#5fa06a' : p.water;
+    const island = Math.sin(x * 0.02) * Math.cos(z * 0.02) > 0.28;
+    if (!island) return p.water;
+    return height > 4 ? '#4f8a5a' : '#5fa06a';
   }
   if (t === 'runway') {
-    return (Math.abs(x) < 12) ? '#2a2f38' : '#1f3a24';
+    if (Math.abs(x) < 16) return '#2a2f38';
+    if (Math.abs(x) < 40) return '#1f3a24';
+    return '#1a2a1e';
   }
   if (t === 'festival') {
-    return (Math.sin(x * 0.05 + z * 0.03) > 0) ? '#5a3a6a' : '#4a2a5a';
+    const patch = Math.sin(x * 0.1 + z * 0.07);
+    return patch > 0 ? '#6a3a7a' : '#4a2a5a';
   }
   return p.ground;
 }
 
 function drawGround(ctx, f, course, cam, w, h) {
-  const rows = 28;
-  const cols = 22;
-  const dNear = 6;
-  const dFar = 320;
+  const rows = 34;
+  const cols = 24;
+  const dNear = 5;
+  const dFar = 400;
   const step = (dFar - dNear) / rows;
-  const halfW = 130;
+  const halfW = 520;
 
   for (let i = rows - 1; i >= 0; i--) {
     const d0 = dNear + i * step;
@@ -133,48 +192,35 @@ function drawGround(ctx, f, course, cam, w, h) {
     for (let j = 0; j < cols; j++) {
       const r0 = -halfW + (j / cols) * (halfW * 2);
       const r1 = r0 + (halfW * 2) / cols;
-      const pts = [
-        project(f, cam, ...inv(f, r0, d0), 0, w, h),
-      ];
-      // project four corners with terrain height
-      const c00 = corner(f, cam, r0, d0, course, w, h);
-      const c10 = corner(f, cam, r1, d0, course, w, h);
-      const c11 = corner(f, cam, r1, d1, course, w, h);
-      const c01 = corner(f, cam, r0, d1, course, w, h);
-      if (!c00 || !c10 || !c11 || !c01) continue;
-      // terrain height at center
+      // compute terrain height at center
       const cf = (d0 + d1) / 2 - cam.back;
       const cr = (r0 + r1) / 2;
       const { wx, wz } = toWorld(f, cr, cf);
       const height = terrainHeight(course, wx, wz);
       const color = terrainColor(course, wx, wz, height);
+
+      // project four corners with height
+      const p00 = project(f, cam, ...worldFromRel(f, r0, d0 - cam.back, course, r0, d0), heightAt(course, f, r0, d0 - cam.back), w, h);
+      const p10 = project(f, cam, ...worldFromRel(f, r1, d0 - cam.back, course, r1, d0), heightAt(course, f, r1, d0 - cam.back), w, h);
+      const p11 = project(f, cam, ...worldFromRel(f, r1, d1 - cam.back, course, r1, d1), heightAt(course, f, r1, d1 - cam.back), w, h);
+      const p01 = project(f, cam, ...worldFromRel(f, r0, d1 - cam.back, course, r0, d1), heightAt(course, f, r0, d1 - cam.back), w, h);
+      if (!p00 || !p10 || !p11 || !p01) continue;
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.moveTo(c00.x, c00.y);
-      ctx.lineTo(c10.x, c10.y);
-      ctx.lineTo(c11.x, c11.y);
-      ctx.lineTo(c01.x, c01.y);
+      ctx.moveTo(p00.x, p00.y);
+      ctx.lineTo(p10.x, p10.y);
+      ctx.lineTo(p11.x, p11.y);
+      ctx.lineTo(p01.x, p01.y);
       ctx.closePath();
       ctx.fill();
 
       // water sparkle
-      if (color === course.palette.water) {
-        if (Math.random() < 0.015) {
-          ctx.fillStyle = 'rgba(255,255,255,0.35)';
-          ctx.fillRect(c00.x + 2, c00.y + 2, 2, 2);
-        }
+      if (color === course.palette.water && Math.random() < 0.025) {
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.fillRect(p00.x + 2, p00.y + 2, 2, 2);
       }
     }
   }
-}
-
-function corner(f, cam, r, d, course, w, h) {
-  const forwardWorld = d - cam.back;
-  const { wx, wz } = toWorld(f, r, forwardWorld);
-  const y = terrainHeight(course, wx, wz);
-  const pt = project(f, { ...cam, back: 0 }, f.x + (wx - f.x), f.z + (wz - f.z), y, w, h);
-  // project expects world x,z; easier call project with actual world coords:
-  return project(f, cam, wx, wz, y, w, h);
 }
 
 function toWorld(f, right, forward) {
@@ -184,32 +230,110 @@ function toWorld(f, right, forward) {
   return { wx, wz };
 }
 
-function inv(f, r, d) { return [r, d]; }
+function heightAt(course, f, right, forward) {
+  const { wx, wz } = toWorld(f, right, forward);
+  return terrainHeight(course, wx, wz);
+}
+
+function worldFromRel(f, right, forward, course, r, d) {
+  const { wx, wz } = toWorld(f, right, forward);
+  return [wx, wz];
+}
+
+// remove unused placeholder by not calling above incorrectly; drawGround already uses toWorld via heightAt.
+
+function drawTerrainFeatures(ctx, f, course, cam, w, h, time) {
+  if (course.terrain === 'mountains') drawMountainPeaks(ctx, f, course, cam, w, h);
+  if (course.terrain === 'coast' || course.terrain === 'bay' || course.terrain === 'festival') drawVillage(ctx, f, course, cam, w, h, time);
+  if (course.runway) drawRunway(ctx, f, course, cam, w, h, time);
+  if (course.terrain === 'bay' || course.terrain === 'festival' || course.terrain === 'runway' || course.terrain === 'coast') drawLanterns(ctx, f, course, cam, w, h, time);
+  drawShoreFoam(ctx, f, course, cam, w, h);
+}
 
 function drawMountainPeaks(ctx, f, course, cam, w, h) {
-  // draw a few peaks as triangles based on noise
-  for (let i = 0; i < 18; i++) {
-    const z = 80 + i * 45;
-    const x = Math.sin(i * 1.7) * 90;
-    const height = 30 + Math.abs(Math.cos(i * 2.3)) * 40;
-    const p = project(f, cam, x, z, height, w, h);
-    const b = project(f, cam, x, z, 0, w, h);
-    if (!p || !b) continue;
-    const left = project(f, cam, x - 18, z, 0, w, h);
-    const right = project(f, cam, x + 18, z, 0, w, h);
-    if (!left || !right) continue;
-    ctx.fillStyle = height > 45 ? '#eef4fa' : '#9aa8bc';
+  for (let i = 0; i < 22; i++) {
+    const z = 70 + i * 42;
+    const x = Math.sin(i * 1.7) * 85 + Math.cos(i * 0.9) * 30;
+    const height = 26 + Math.abs(Math.cos(i * 2.3)) * 46;
+    const baseLeft = project(f, cam, x - 20, z, 0, w, h);
+    const baseRight = project(f, cam, x + 20, z, 0, w, h);
+    const peak = project(f, cam, x, z, height, w, h);
+    if (!baseLeft || !baseRight || !peak) continue;
+    // shaded face
+    const grad = ctx.createLinearGradient(peak.x, peak.y, (baseLeft.x + baseRight.x) / 2, (baseLeft.y + baseRight.y) / 2);
+    grad.addColorStop(0, height > 40 ? '#f2f6ff' : '#a8b6cc');
+    grad.addColorStop(1, height > 24 ? '#7a8aa8' : '#4a5f4a');
+    ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.moveTo(p.x, p.y);
-    ctx.lineTo(left.x, left.y);
-    ctx.lineTo(right.x, right.y);
+    ctx.moveTo(peak.x, peak.y);
+    ctx.lineTo(baseLeft.x, baseLeft.y);
+    ctx.lineTo(baseRight.x, baseRight.y);
     ctx.closePath();
     ctx.fill();
+    // snow cap
+    if (height > 38) {
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.beginPath();
+      ctx.moveTo(peak.x, peak.y);
+      ctx.lineTo(peak.x - 8, peak.y + 12);
+      ctx.lineTo(peak.x + 8, peak.y + 12);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+}
+
+function drawVillage(ctx, f, course, cam, w, h, time) {
+  const houses = [
+    [55, 420], [75, 470], [95, 520], [40, 560], [80, 610],
+  ];
+  for (const [hx, hz] of houses) {
+    const base = project(f, cam, hx, hz, 0, w, h);
+    const top = project(f, cam, hx, hz, 10, w, h);
+    const left = project(f, cam, hx - 6, hz, 0, w, h);
+    const right = project(f, cam, hx + 6, hz, 0, w, h);
+    if (!base || !top || !left || !right) continue;
+    // house body
+    ctx.fillStyle = course.terrain === 'festival' ? '#5a3a6a' : '#3a4a5a';
+    ctx.beginPath();
+    ctx.moveTo(left.x, left.y);
+    ctx.lineTo(right.x, right.y);
+    ctx.lineTo(right.x, base.y - 14 * base.scale);
+    ctx.lineTo(left.x, base.y - 14 * base.scale);
+    ctx.closePath();
+    ctx.fill();
+    // roof
+    ctx.fillStyle = '#2a2f38';
+    ctx.beginPath();
+    ctx.moveTo(left.x, base.y - 14 * base.scale);
+    ctx.lineTo((left.x + right.x) / 2, base.y - 22 * base.scale);
+    ctx.lineTo(right.x, base.y - 14 * base.scale);
+    ctx.closePath();
+    ctx.fill();
+    // lit window
+    const glow = 0.6 + 0.4 * Math.sin(time * 2 + hx);
+    ctx.fillStyle = `rgba(255,200,90,${glow})`;
+    ctx.fillRect((left.x + right.x) / 2 - 3, base.y - 11 * base.scale, 6, 6);
+  }
+}
+
+function drawShoreFoam(ctx, f, course, cam, w, h) {
+  if (course.terrain !== 'coast' && course.terrain !== 'bay' && course.terrain !== 'isles') return;
+  const xs = course.terrain === 'coast' ? [-66] : (course.terrain === 'bay' ? [-96, 96] : []);
+  for (const x of xs) {
+    for (let z = 80; z < 700; z += 22) {
+      const pt = project(f, cam, x, z, 0.5, w, h);
+      if (!pt) continue;
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 2 * pt.scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 }
 
 function drawRunway(ctx, f, course, cam, w, h, time) {
-  const cx = 0, cz = 1000, len = 220, halfW = 12;
+  const cx = 0, cz = 1000, len = 240, halfW = 13;
   const corners = [
     [cx - halfW, cz - len / 2],
     [cx + halfW, cz - len / 2],
@@ -223,37 +347,35 @@ function drawRunway(ctx, f, course, cam, w, h, time) {
   pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
   ctx.closePath();
   ctx.fill();
-  // touchdown zone stripes
-  ctx.fillStyle = '#fff';
-  for (let i = 0; i < 4; i++) {
-    const z = cz - 60 + i * 25;
-    const a = project(f, cam, -6, z, 0.1, w, h);
-    const b = project(f, cam, 6, z + 8, 0.1, w, h);
-    if (a && b) {
-      ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x) + 2, Math.abs(b.y - a.y) + 2);
-    }
+  // touchdown stripes
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < 5; i++) {
+    const z = cz - 70 + i * 28;
+    const a = project(f, cam, -5, z, 0.1, w, h);
+    const b = project(f, cam, 5, z + 10, 0.1, w, h);
+    if (a && b) ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x) + 2, Math.abs(b.y - a.y) + 2);
   }
-  // approach lights blinking
-  for (let i = 0; i < 8; i++) {
-    const z = cz - len / 2 - i * 30;
-    const intensity = 0.6 + 0.4 * Math.sin(time * 4 + i);
+  // approach lights
+  for (let i = 0; i < 10; i++) {
+    const z = cz - len / 2 - i * 28;
+    const intensity = 0.55 + 0.45 * Math.sin(time * 4 + i);
     const lp = project(f, cam, 0, z, 1, w, h);
     if (lp) {
       ctx.fillStyle = `rgba(255,220,120,${intensity})`;
       ctx.beginPath();
-      ctx.arc(lp.x, lp.y, 3 * lp.scale, 0, Math.PI * 2);
+      ctx.arc(lp.x, lp.y, 3.5 * lp.scale, 0, Math.PI * 2);
       ctx.fill();
     }
   }
-  // runway edge lights
-  for (let side = -1; side <= 1; side += 2) {
-    for (let i = 0; i < 12; i++) {
-      const z = cz - len / 2 + i * (len / 11);
-      const lp = project(f, cam, side * halfW, z, 1, w, h);
+  // edge lights
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 14; i++) {
+      const z = cz - len / 2 + i * (len / 13);
+      const lp = project(f, cam, side * (halfW - 1), z, 1, w, h);
       if (lp) {
-        ctx.fillStyle = '#ff5555';
+        ctx.fillStyle = side < 0 ? '#ff5555' : '#ffffff';
         ctx.beginPath();
-        ctx.arc(lp.x, lp.y, 2 * lp.scale, 0, Math.PI * 2);
+        ctx.arc(lp.x, lp.y, 2.2 * lp.scale, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -261,29 +383,28 @@ function drawRunway(ctx, f, course, cam, w, h, time) {
 }
 
 function drawLanterns(ctx, f, course, cam, w, h, time) {
-  for (let i = 0; i < 16; i++) {
-    const z = 100 + i * 55;
-    for (const side of [-1, 1]) {
-      const x = side * (course.terrain === 'bay' ? 105 : 70);
-      const lp = project(f, cam, x, z, 6, w, h);
-      if (!lp) continue;
-      // post
+  const spacing = course.terrain === 'bay' ? 52 : 60;
+  for (let i = 0; i < 18; i++) {
+    const z = 90 + i * spacing;
+    const sides = course.terrain === 'bay' ? [-1, 1] : [-1];
+    for (const side of sides) {
+      const x = side * (course.terrain === 'bay' ? 92 : 62);
+      const lp = project(f, cam, x, z, 7, w, h);
       const base = project(f, cam, x, z, 0, w, h);
-      if (base) {
-        ctx.strokeStyle = 'rgba(80,60,40,0.8)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(base.x, base.y);
-        ctx.lineTo(lp.x, lp.y);
-        ctx.stroke();
-      }
+      if (!lp || !base) continue;
+      ctx.strokeStyle = 'rgba(90,60,40,0.8)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(base.x, base.y);
+      ctx.lineTo(lp.x, lp.y);
+      ctx.stroke();
       const glow = 0.7 + 0.3 * Math.sin(time * 2 + i + side);
-      const g = ctx.createRadialGradient(lp.x, lp.y, 1, lp.x, lp.y, 16 * lp.scale);
+      const g = ctx.createRadialGradient(lp.x, lp.y, 1, lp.x, lp.y, 18 * lp.scale);
       g.addColorStop(0, `rgba(255,200,90,${glow})`);
       g.addColorStop(1, 'rgba(255,120,40,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(lp.x, lp.y, 16 * lp.scale, 0, Math.PI * 2);
+      ctx.arc(lp.x, lp.y, 18 * lp.scale, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -291,147 +412,224 @@ function drawLanterns(ctx, f, course, cam, w, h, time) {
 
 function drawRings(ctx, f, rings, cam, w, h, time) {
   if (!rings) return;
+  const nextIndex = rings.findIndex(r => !r.passed);
+  let passedCount = 0;
   for (let i = 0; i < rings.length; i++) {
     const r = rings[i];
-    if (r.passed) continue;
+    if (r.passed) { passedCount++; continue; }
     const p = project(f, cam, r.x, r.z, r.y, w, h);
     if (!p) continue;
-    const radius = 18 * p.scale;
-    const isNext = i === (rings.findIndex(x => !x.passed));
-    // glow
-    ctx.strokeStyle = isNext ? '#7fd3ff' : 'rgba(255,255,255,0.35)';
-    ctx.lineWidth = isNext ? 4 : 2;
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y, radius, radius * 0.55, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    // inner
-    ctx.strokeStyle = isNext ? 'rgba(127,211,255,0.6)' : 'rgba(255,255,255,0.15)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y, radius * 0.6, radius * 0.33, 0, 0, Math.PI * 2);
-    ctx.stroke();
+    const isNext = i === nextIndex;
+    const pulse = isNext ? (1 + 0.1 * Math.sin(time * 4)) : 1;
+    const radius = (isNext ? 44 : 20) * p.scale * pulse;
+    // outer glow
     if (isNext) {
-      const glow = ctx.createRadialGradient(p.x, p.y, radius * 0.5, p.x, p.y, radius * 2.2);
-      glow.addColorStop(0, 'rgba(127,211,255,0.35)');
-      glow.addColorStop(1, 'rgba(127,211,255,0)');
+      const glow = ctx.createRadialGradient(p.x, p.y, radius * 0.4, p.x, p.y, radius * 2.4);
+      glow.addColorStop(0, 'rgba(255,211,138,0.45)');
+      glow.addColorStop(1, 'rgba(255,211,138,0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, radius * 2.2, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, radius * 2.4, 0, Math.PI * 2);
       ctx.fill();
     }
-  }
-  // off-screen arrow for next ring
-  const next = rings.find(r => !r.passed);
-  if (next) {
-    const p = project(f, cam, next.x, next.z, next.y, w, h);
-    if (!p || p.x < 0 || p.x > w || p.y < 0 || p.y > h) {
-      // draw arrow at edge
-      const ang = Math.atan2((next.z - f.z) * 0 + 0, 0); // placeholder
-      const edgeX = clamp(p ? p.x : w * 0.5, 40, w - 40);
-      const edgeY = clamp(p ? p.y : h * 0.5, 40, h - 40);
-      ctx.fillStyle = '#7fd3ff';
-      ctx.font = 'bold 18px sans-serif';
-      ctx.fillText('›', edgeX, edgeY);
+    // torus
+    ctx.strokeStyle = isNext ? '#ffd38a' : 'rgba(127,211,255,0.55)';
+    ctx.lineWidth = isNext ? 6 : 3;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, radius, radius * 0.58, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // inner
+    ctx.strokeStyle = isNext ? 'rgba(255,240,200,0.9)' : 'rgba(127,211,255,0.25)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, radius * 0.62, radius * 0.36, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // badge for next
+    if (isNext) {
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, radius * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffd38a';
+      ctx.font = `bold ${Math.round(18 * p.scale)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(passedCount + 1), p.x, p.y);
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
     }
+    passedCount++;
   }
 }
 
-function drawAircraft(ctx, f, aircraft, w, h, time) {
+function drawAircraft(ctx, f, aircraft, w, h, time, cameraMode) {
+  const scale = cameraMode === 'cockpit' ? 0.72 : 1.0;
   const cx = w * 0.5;
-  const cy = h * 0.62;
+  const cy = h * 0.60;
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.rotate(f.roll * 0.35);
-  // shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.rotate(f.roll * 0.45);
+
+  // shadow on ground
+  ctx.fillStyle = 'rgba(0,0,0,0.30)';
   ctx.beginPath();
-  ctx.ellipse(0, 18, 46, 8, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 120 * scale, 150 * scale, 26 * scale, 0, 0, Math.PI * 2);
   ctx.fill();
-  // fuselage
-  ctx.fillStyle = aircraft.color;
-  ctx.beginPath();
-  ctx.moveTo(0, -52);
-  ctx.lineTo(12, -10);
-  ctx.lineTo(10, 34);
-  ctx.lineTo(0, 44);
-  ctx.lineTo(-10, 34);
-  ctx.lineTo(-12, -10);
-  ctx.closePath();
-  ctx.fill();
-  // cockpit
-  ctx.fillStyle = aircraft.accent;
-  ctx.beginPath();
-  ctx.ellipse(0, -18, 6, 10, 0, 0, Math.PI * 2);
-  ctx.fill();
+
+  const color = aircraft.color;
+  const accent = aircraft.accent;
+
   // wings
-  ctx.save();
-  ctx.rotate(-f.roll * 0.15);
-  ctx.fillStyle = aircraft.color;
+  const wingGrad = ctx.createLinearGradient(-170 * scale, 0, 170 * scale, 0);
+  wingGrad.addColorStop(0, shade(color, -0.25));
+  wingGrad.addColorStop(0.5, color);
+  wingGrad.addColorStop(1, shade(color, -0.25));
+  ctx.fillStyle = wingGrad;
+  // left wing
   ctx.beginPath();
-  ctx.moveTo(-12, -5);
-  ctx.lineTo(-58, 8);
-  ctx.lineTo(-52, 16);
-  ctx.lineTo(-10, 12);
+  ctx.moveTo(-18 * scale, -10 * scale);
+  ctx.lineTo(-170 * scale, 12 * scale);
+  ctx.lineTo(-150 * scale, 26 * scale);
+  ctx.lineTo(-12 * scale, 18 * scale);
+  ctx.closePath();
+  ctx.fill();
+  // right wing
+  ctx.beginPath();
+  ctx.moveTo(18 * scale, -10 * scale);
+  ctx.lineTo(170 * scale, 12 * scale);
+  ctx.lineTo(150 * scale, 26 * scale);
+  ctx.lineTo(12 * scale, 18 * scale);
+  ctx.closePath();
+  ctx.fill();
+  // wing stripes
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 3 * scale;
+  ctx.beginPath();
+  ctx.moveTo(-150 * scale, 18 * scale);
+  ctx.lineTo(-30 * scale, 4 * scale);
+  ctx.moveTo(150 * scale, 18 * scale);
+  ctx.lineTo(30 * scale, 4 * scale);
+  ctx.stroke();
+
+  // fuselage
+  const fusGrad = ctx.createLinearGradient(0, -150 * scale, 0, 110 * scale);
+  fusGrad.addColorStop(0, shade(color, 0.25));
+  fusGrad.addColorStop(0.5, color);
+  fusGrad.addColorStop(1, shade(color, -0.3));
+  ctx.fillStyle = fusGrad;
+  ctx.beginPath();
+  ctx.moveTo(0, -150 * scale);
+  ctx.lineTo(20 * scale, -40 * scale);
+  ctx.lineTo(18 * scale, 80 * scale);
+  ctx.lineTo(0, 112 * scale);
+  ctx.lineTo(-18 * scale, 80 * scale);
+  ctx.lineTo(-20 * scale, -40 * scale);
+  ctx.closePath();
+  ctx.fill();
+
+  // canopy
+  const canGrad = ctx.createRadialGradient(-4 * scale, -95 * scale, 2, 0, -90 * scale, 22 * scale);
+  canGrad.addColorStop(0, 'rgba(180,230,255,0.95)');
+  canGrad.addColorStop(1, 'rgba(60,120,180,0.7)');
+  ctx.fillStyle = canGrad;
+  ctx.beginPath();
+  ctx.ellipse(0, -92 * scale, 12 * scale, 20 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // canopy highlight
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.beginPath();
+  ctx.ellipse(-4 * scale, -100 * scale, 4 * scale, 8 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // tail fin
+  ctx.fillStyle = shade(color, -0.1);
+  ctx.beginPath();
+  ctx.moveTo(-8 * scale, 70 * scale);
+  ctx.lineTo(-28 * scale, 105 * scale);
+  ctx.lineTo(-20 * scale, 112 * scale);
+  ctx.lineTo(0, 95 * scale);
   ctx.closePath();
   ctx.fill();
   ctx.beginPath();
-  ctx.moveTo(12, -5);
-  ctx.lineTo(58, 8);
-  ctx.lineTo(52, 16);
-  ctx.lineTo(10, 12);
+  ctx.moveTo(8 * scale, 70 * scale);
+  ctx.lineTo(28 * scale, 105 * scale);
+  ctx.lineTo(20 * scale, 112 * scale);
+  ctx.lineTo(0, 95 * scale);
   ctx.closePath();
   ctx.fill();
-  ctx.restore();
-  // tail
-  ctx.fillStyle = aircraft.color;
-  ctx.beginPath();
-  ctx.moveTo(-6, 34);
-  ctx.lineTo(-22, 46);
-  ctx.lineTo(-18, 50);
-  ctx.lineTo(0, 40);
-  ctx.closePath();
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(6, 34);
-  ctx.lineTo(22, 46);
-  ctx.lineTo(18, 50);
-  ctx.lineTo(0, 40);
-  ctx.closePath();
-  ctx.fill();
-  // prop / jet glow
+
+  // prop blur or exhaust
   if (aircraft.id === 'kestrel' || aircraft.id === 'albatross') {
-    const g = ctx.createRadialGradient(0, -56, 2, 0, -60, 18);
+    const g = ctx.createRadialGradient(0, -155 * scale, 2, 0, -165 * scale, 26 * scale);
     g.addColorStop(0, 'rgba(120,200,255,0.9)');
     g.addColorStop(1, 'rgba(120,200,255,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(0, -56, 18, 0, Math.PI * 2);
+    ctx.arc(0, -160 * scale, 26 * scale, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    ctx.strokeStyle = 'rgba(220,220,220,0.7)';
-    ctx.lineWidth = 2;
-    const ang = time * 25;
+    ctx.strokeStyle = 'rgba(230,230,230,0.55)';
+    ctx.lineWidth = 3 * scale;
+    const ang = time * 30;
     ctx.save();
-    ctx.translate(0, -54);
+    ctx.translate(0, -152 * scale);
     ctx.rotate(ang);
     ctx.beginPath();
-    ctx.moveTo(-16, 0); ctx.lineTo(16, 0);
-    ctx.moveTo(0, -16); ctx.lineTo(0, 16);
+    ctx.moveTo(-26 * scale, 0);
+    ctx.lineTo(26 * scale, 0);
+    ctx.moveTo(0, -26 * scale);
+    ctx.lineTo(0, 26 * scale);
     ctx.stroke();
     ctx.restore();
+    // prop disc
+    ctx.strokeStyle = 'rgba(200,200,200,0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, -152 * scale, 30 * scale, 0, Math.PI * 2);
+    ctx.stroke();
   }
+
+  // landing gear
+  ctx.strokeStyle = '#222';
+  ctx.lineWidth = 2 * scale;
+  ctx.beginPath();
+  ctx.moveTo(-10 * scale, 95 * scale);
+  ctx.lineTo(-10 * scale, 118 * scale);
+  ctx.moveTo(10 * scale, 95 * scale);
+  ctx.lineTo(10 * scale, 118 * scale);
+  ctx.stroke();
+  ctx.fillStyle = '#111';
+  ctx.beginPath();
+  ctx.arc(-10 * scale, 120 * scale, 5 * scale, 0, Math.PI * 2);
+  ctx.arc(10 * scale, 120 * scale, 5 * scale, 0, Math.PI * 2);
+  ctx.fill();
+
+  // nav lights
+  ctx.fillStyle = '#ff3333';
+  ctx.beginPath();
+  ctx.arc(-165 * scale, 18 * scale, 4 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#33ff66';
+  ctx.beginPath();
+  ctx.arc(165 * scale, 18 * scale, 4 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(0, 112 * scale, 3 * scale, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.restore();
 }
 
 function drawSpeedLines(ctx, w, h, boost) {
-  ctx.strokeStyle = `rgba(255,255,255,${0.25 * boost})`;
+  ctx.strokeStyle = `rgba(255,255,255,${0.28 * boost})`;
   ctx.lineWidth = 1;
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 22; i++) {
     const x = Math.random() * w;
-    const y = Math.random() * h * 0.7 + h * 0.2;
+    const y = Math.random() * h * 0.7 + h * 0.15;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(x, y + 20 + boost * 30);
+    ctx.lineTo(x, y + 24 + boost * 34);
     ctx.stroke();
   }
 }

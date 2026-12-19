@@ -347,45 +347,57 @@ function frame(now) {
   ctx.clearRect(0, 0, W, H);
 
   if (state === 'TITLE') {
-    const renderState = { w: W, h: H, flight: demoFlight, course: COURSES[1], aircraft: aircraftById('sparrow'), rings: [], particles, clouds: titleClouds, cameraMode: 'chase', time: now / 1000, weather: WEATHER[COURSES[1].weather] };
+    const renderState = { w: W, h: H, flight: demoFlight, course: COURSES[1], aircraft: aircraftById('kestrel'), rings: [], particles, clouds: titleClouds, cameraMode: 'chase', time: now / 1000, weather: WEATHER[COURSES[1].weather] };
 
     drawScene(ctx, renderState);
     // title card
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillRect(W * 0.5 - 380, 90, 760, 470);
+    const panelX = W * 0.5 - 400, panelY = 80, panelW = 800, panelH = 520;
+    ctx.fillStyle = 'rgba(0,0,0,0.62)';
+    ctx.fillRect(panelX, panelY, panelW, panelH);
     ctx.strokeStyle = '#7fd3ff';
     ctx.lineWidth = 2;
-    ctx.strokeRect(W * 0.5 - 380, 90, 760, 470);
+    ctx.strokeRect(panelX, panelY, panelW, panelH);
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 44px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('LANTERN SKIES', W * 0.5, 120);
+    ctx.fillText('LANTERN SKIES', W * 0.5, panelY + 50);
     ctx.fillStyle = '#ffd38a';
     ctx.font = 'bold 18px sans-serif';
-    ctx.fillText('6 courses · 4 aircraft · 36 rings', W * 0.5, 170);
+    ctx.fillText('6 courses · 4 aircraft · 36 rings', W * 0.5, panelY + 95);
     ctx.fillStyle = '#eaf2ff';
     ctx.font = '16px sans-serif';
     ctx.textAlign = 'left';
-    const story = [
-      'You are a lantern courier pilot. Six courses carry you from dawn coasts to a festival finale.',
-      'Fly through glowing rings in order, then land gently on the lit runway.',
-      'Wind, storms and thin mountain air stand between you and the last lantern.',
-    ];
-    let yy = 210;
-    for (const line of story) { ctx.fillText(line, W * 0.5 - 350, yy); yy += 24; }
-    yy += 8;
+    const wrap = (text, maxW) => {
+      const words = text.split(' ');
+      const lines = [];
+      let line = '';
+      for (const word of words) {
+        const test = line ? line + ' ' + word : word;
+        if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = word; }
+        else line = test;
+      }
+      if (line) lines.push(line);
+      return lines;
+    };
+    let yy = panelY + 140;
+    const maxW = panelW - 60;
+    ctx.fillStyle = '#eaf2ff';
+    ctx.font = '16px sans-serif';
+    for (const line of ['You are a lantern courier pilot. Six courses carry you from dawn coasts to a festival finale.', 'Fly through glowing rings in order, then land gently on the lit runway.', 'Wind, storms and thin mountain air stand between you and the last lantern.']) {
+      for (const wline of wrap(line, maxW)) { ctx.fillText(wline, panelX + 30, yy); yy += 22; }
+    }
+    yy += 6;
     ctx.fillStyle = '#b7c7e6';
-    const rules = [
-      'Rules: pass rings in order. Land gently on the touchdown zone. Stall or crash ends the run.',
-      'Fairness: every ring is reachable at cruise speed; wind is shown before it pushes you — no hidden failures.',
-    ];
-    for (const line of rules) { ctx.fillText(line, W * 0.5 - 350, yy); yy += 22; }
+    ctx.font = '15px sans-serif';
+    for (const line of ['Rules: pass rings in order. Land gently on the touchdown zone. Stall or crash ends the run.', 'Fairness: every ring is reachable at cruise speed; wind is shown before it pushes you — no hidden failures.']) {
+      for (const wline of wrap(line, maxW)) { ctx.fillText(wline, panelX + 30, yy); yy += 20; }
+    }
     ctx.textAlign = 'center';
-    // buttons
-    addButton(W * 0.5 - 260, 470, 150, 44, 'Play', () => { state = 'COURSES'; });
-    addButton(W * 0.5 - 75, 470, 150, 44, 'Courses', () => { state = 'COURSES'; });
-    addButton(W * 0.5 + 110, 470, 150, 44, 'Aircraft', () => { state = 'AIRCRAFT'; });
-    addButton(W * 0.5 - 75, 525, 150, 44, 'How to fly', () => { state = 'PAUSED'; });
+    const btnY = panelY + panelH - 70;
+    addButton(W * 0.5 - 260, btnY, 150, 44, 'Play', () => { state = 'COURSES'; });
+    addButton(W * 0.5 - 75, btnY, 150, 44, 'Courses', () => { state = 'COURSES'; });
+    addButton(W * 0.5 + 110, btnY, 150, 44, 'Aircraft', () => { state = 'AIRCRAFT'; });
+    addButton(W * 0.5 - 75, btnY + 52, 150, 44, 'How to fly', () => { state = 'PAUSED'; });
   } else if (state === 'COURSES') {
     // background
     ctx.fillStyle = '#0a1020';
