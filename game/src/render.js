@@ -58,7 +58,7 @@ export function drawScene(ctx, state) {
   // particles
   if (state.particles) {
     for (const pt of state.particles) {
-      if (pt.screen) {
+      if (pt.screen && pt.y < h - 118) {
         ctx.globalAlpha = Math.max(0, pt.life);
         ctx.fillStyle = pt.color;
         ctx.beginPath();
@@ -259,7 +259,7 @@ function drawGround(ctx, f, course, cam, w, h) {
       ctx.fill();
 
       // water sparkle
-      if (color === course.palette.water && Math.random() < 0.025) {
+      if (color === course.palette.water && Math.random() < 0.025 && p00.y < h - 120) {
         ctx.fillStyle = 'rgba(255,255,255,0.45)';
         ctx.fillRect(p00.x + 2, p00.y + 2, 2, 2);
       }
@@ -332,6 +332,24 @@ function drawMountainPeaks(ctx, f, course, cam, w, h) {
       ctx.lineTo(peak.x + 9, peak.y + 14);
       ctx.closePath();
       ctx.fill();
+      ctx.fillStyle = 'rgba(200,220,240,0.5)';
+      ctx.beginPath();
+      ctx.moveTo(peak.x, peak.y + 4);
+      ctx.lineTo(peak.x - 6, peak.y + 14);
+      ctx.lineTo(peak.x, peak.y + 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(20,50,30,0.55)';
+      for (let j = 0; j < 5; j++) {
+        const tx = peak.x - 6 + j * 3;
+        const ty = peak.y + 16 + Math.sin(j) * 2;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(tx - 1.5, ty + 4);
+        ctx.lineTo(tx + 1.5, ty + 4);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
     // pine forest texture on lower slopes
     if (height < 42) {
@@ -400,7 +418,7 @@ function drawShoreFoam(ctx, f, course, cam, w, h) {
 }
 
 function drawRunway(ctx, f, course, cam, w, h, time) {
-  const cx = 0, cz = 1000, len = 250, halfW = 60;
+  const cx = 0, cz = 1360, len = 1000, halfW = 80;
   const corners = [
     [cx - halfW, cz - len / 2],
     [cx + halfW, cz - len / 2],
@@ -414,12 +432,21 @@ function drawRunway(ctx, f, course, cam, w, h, time) {
   pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
   ctx.closePath();
   ctx.fill();
-  // touchdown stripes
+  // touchdown stripes near threshold
   ctx.fillStyle = '#ffffff';
-  for (let i = 0; i < 5; i++) {
-    const z = cz - 70 + i * 28;
-    const a = project(f, cam, -5, z, 0.1, w, h);
-    const b = project(f, cam, 5, z + 10, 0.1, w, h);
+  const thrZ = cz - len / 2 + 8;
+  for (let i = 0; i < 6; i++) {
+    const z = thrZ + i * 12;
+    const a = project(f, cam, -6, z, 0.1, w, h);
+    const b = project(f, cam, 6, z + 8, 0.1, w, h);
+    if (a && b) ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x) + 2, Math.abs(b.y - a.y) + 2);
+  }
+  // centreline dashes
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  for (let i = 0; i < 18; i++) {
+    const z = thrZ + 20 + i * 46;
+    const a = project(f, cam, -1.5, z, 0.1, w, h);
+    const b = project(f, cam, 1.5, z + 16, 0.1, w, h);
     if (a && b) ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x) + 2, Math.abs(b.y - a.y) + 2);
   }
   // approach lights
@@ -487,7 +514,7 @@ function drawLanterns(ctx, f, course, cam, w, h, time) {
       g.addColorStop(1, 'rgba(255,120,40,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(lp.x, lp.y, 10 * lp.scale, 0, Math.PI * 2);
+      ctx.arc(lp.x, lp.y, 8 * lp.scale, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -504,7 +531,7 @@ function drawRings(ctx, f, rings, cam, w, h, time) {
     if (!p) continue;
     const isNext = i === nextIndex;
     const pulse = isNext ? (1 + 0.1 * Math.sin(time * 4)) : 1;
-    const radius = (isNext ? 44 : 20) * p.scale * pulse;
+    const radius = (isNext ? 38 : 16) * p.scale * pulse;
     // outer glow
     if (isNext) {
       const glow = ctx.createRadialGradient(p.x, p.y, radius * 0.4, p.x, p.y, radius * 2.4);
