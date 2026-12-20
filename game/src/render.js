@@ -282,7 +282,7 @@ function vnoise(x, z, seed) {
 function cellColor(type, n, n2, course) {
   const t = course.terrain;
   const p = course.palette;
-  if (type === 'water') return p.water;
+  if (type === 'water') return '#3a8fc9';
   if (type === 'river') return '#4a8fc9';
   if (type === 'road') return '#b8a07a';
   if (type === 'sand') return '#c9b89a';
@@ -311,10 +311,10 @@ function drawGround(ctx, f, course, cam, w, h) {
   const seed = course.id.split('').reduce((a, ch) => a + ch.charCodeAt(0), 0);
   const baseX = Math.floor(f.x / 60) * 60;
   const baseZ = f.z;
-  const rows = 24;
-  const cols = 19; // -9..9
-  const zScale = 1.22;
-  const zStart = 30;
+  const rows = 34;
+  const cols = 33; // -16..16
+  const zScale = 1.15;
+  const zStart = 100;
   const hazeColor = course.palette.skyBot;
 
   ctx.save();
@@ -331,18 +331,20 @@ function drawGround(ctx, f, course, cam, w, h) {
     if (y0 > h) continue;
     const y1c = Math.min(y1, h);
     const rowIndex = i + Math.floor(baseZ / 30);
-    const riverX = Math.sin((baseZ + z0) * 0.0025) * 240;
+    const riverX = Math.sin((baseZ + z0) * 0.0025) * 240 + (course.id === 'java-sea-run' || course.id === 'bali-strait' ? 180 : 0);
 
-    for (let ci = -9; ci <= 9; ci++) {
-      const worldX0 = baseX + ci * 60;
-      const worldX1 = baseX + (ci + 1) * 60;
+    for (let ci = -16; ci <= 16; ci++) {
+      const worldX0 = baseX + ci * 30;
+      const worldX1 = baseX + (ci + 1) * 30;
       const colIndex = ci + Math.floor(baseX / 60);
-      const n = vnoise(colIndex / 4, rowIndex / 4, seed);
+      const noiseOffsetX = (course.id === 'java-sea-run' || course.id === 'bali-strait') ? 2.5 : 0;
+      const n = vnoise((colIndex + noiseOffsetX) / 4, rowIndex / 4, seed);
       const n2 = vnoise(colIndex / 4 + 100, rowIndex / 4 + 100, seed);
       let type = 'field';
-      if (Math.abs((worldX0 + 30) - riverX) < 30) type = (course.terrain === 'runway' ? 'road' : 'river');
-      else if (n < 0.32) type = 'water';
-      else if (n < 0.42) type = 'sand';
+      if (Math.abs((worldX0 + 15) - riverX) < 25) type = (course.terrain === 'runway' ? 'road' : 'river');
+      if (course.terrain === 'mountains' && type === 'sand') type = 'field';
+      else if (n < 0.22) type = 'water';
+      else if (n < 0.27) type = 'sand';
       else if (n < 0.72) type = 'field';
       else if (n < 0.88) type = 'forest';
       else type = 'village';
@@ -358,7 +360,7 @@ function drawGround(ctx, f, course, cam, w, h) {
         sy: horizon + camH * (F / c.z),
       }));
       const color = cellColor(type, n, n2, course);
-      const haze = (i / rows) * 0.4;
+      const haze = (i / rows) * 0.35;
       const finalColor = mixHex(color, hazeColor, haze);
       ctx.fillStyle = finalColor;
       ctx.beginPath();
@@ -381,12 +383,25 @@ function drawGround(ctx, f, course, cam, w, h) {
         const cx = (corners[0].sx + corners[1].sx) / 2;
         const cy = (y0 + y1) / 2;
         if (type === 'water' || type === 'river') {
-          ctx.fillStyle = 'rgba(255,255,255,0.5)';
+          const glitter = Math.abs(cx - w * 0.74) < 120;
+          ctx.fillStyle = glitter ? 'rgba(255,230,150,0.7)' : 'rgba(255,255,255,0.5)';
           const nfoam = 1 + Math.floor(vnoise(colIndex + 5, rowIndex + 5, seed) * 2);
           for (let f2 = 0; f2 < nfoam; f2++) {
             const fx = cx + (vnoise(colIndex + f2, rowIndex, seed) - 0.5) * 60 * sc;
             const fy = cy + (vnoise(colIndex, rowIndex + f2, seed) - 0.5) * (y1 - y0) * 0.4;
             ctx.fillRect(fx, fy, 3 * sc, 1.5 * sc);
+          }
+          // boat
+          if (vnoise(colIndex + 13, rowIndex + 13, seed) > 0.6) {
+            ctx.fillStyle = '#e8e0d0';
+            ctx.fillRect(cx - 4 * sc, cy - 1 * sc, 8 * sc, 2 * sc);
+            ctx.fillStyle = '#8a6a4a';
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - 6 * sc);
+            ctx.lineTo(cx - 3 * sc, cy - 1 * sc);
+            ctx.lineTo(cx + 3 * sc, cy - 1 * sc);
+            ctx.closePath();
+            ctx.fill();
           }
         }
         if (type === 'forest') {
@@ -759,7 +774,7 @@ function drawThermals(ctx, f, thermals, cam, w, h, time) {
   thermals.forEach((t, idx) => {
     const base = project(f, cam, t.x, t.z, 0, w, h);
     if (!base) return;
-    const top = project(f, cam, t.x, t.z, t.y + 80, w, h);
+    const top = project(f, cam, t.x, t.z, t.y + 170, w, h);
     if (!top) return;
     // translucent spiral column
     const colGrad = ctx.createLinearGradient(base.x, base.y, base.x, top.y);
@@ -767,14 +782,14 @@ function drawThermals(ctx, f, thermals, cam, w, h, time) {
     colGrad.addColorStop(1, 'rgba(180,220,255,0)');
     ctx.fillStyle = colGrad;
     ctx.beginPath();
-    ctx.ellipse(base.x, (base.y + top.y) / 2, 22 * base.scale, (base.y - top.y) / 2, 0, 0, Math.PI * 2);
+    ctx.ellipse(base.x, (base.y + top.y) / 2, 12 * base.scale, (base.y - top.y) / 2, 0, 0, Math.PI * 2);
     ctx.fill();
     // spiral bands
     ctx.strokeStyle = 'rgba(220,240,255,0.4)';
     ctx.lineWidth = 2;
     for (let b = 0; b < 5; b++) {
       const yy = base.y - (b + 0.5) * ((base.y - top.y) / 5);
-      const rr = 18 * base.scale * (1 - b * 0.12);
+      const rr = 8 * base.scale * (1 - b * 0.12);
       ctx.beginPath();
       ctx.ellipse(base.x, yy, rr, rr * 0.35, b * 0.4, 0, Math.PI * 2);
       ctx.stroke();
@@ -785,12 +800,12 @@ function drawThermals(ctx, f, thermals, cam, w, h, time) {
     grad.addColorStop(1, 'rgba(180,220,255,0.32)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.ellipse(base.x, base.y, 36 * base.scale, 10 * base.scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(base.x, base.y, 18 * base.scale, 5 * base.scale, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = 'rgba(220,240,255,0.35)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.ellipse(base.x, base.y, 36 * base.scale, 10 * base.scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(base.x, base.y, 18 * base.scale, 5 * base.scale, 0, 0, Math.PI * 2);
     ctx.stroke();
     // particles spiral
     ctx.fillStyle = 'rgba(255,255,255,0.5)';
