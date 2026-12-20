@@ -74,7 +74,7 @@ function ensureAudio() {
 function makeClouds(c) {
   const arr = [];
   for (let i = 0; i < 14; i++) {
-    arr.push({ x: Math.random() * W * 4, y: 40 + Math.random() * 120, r: 30 + Math.random() * 50 });
+    arr.push({ x: Math.random() * W * 4, y: 60 + Math.random() * 90, r: 18 + Math.random() * 20 });
   }
   return arr;
 }
@@ -252,7 +252,7 @@ function setupShot() {
     course.runway = false;
     // stage ring centre-ahead, drop lower-right, thermal left
     if (rings[2]) { rings[2].x = 0; rings[2].z = 320; rings[2].y = 92; }
-    if (drops[1]) { drops[1].x = 120; drops[1].z = 470; drops[1].y = 6; }
+    if (drops[1]) { drops[1].x = 160; drops[1].z = 520; drops[1].y = 4; }
     if (thermals[0]) { thermals[0].x = -150; thermals[0].z = 340; }
     // set a mid-flight state
     flight.x = 0; flight.z = 200; flight.alt = 78; flight.speed = 0.58; flight.heading = 0; flight.roll = -0.35; flight.pitch = 0.06;
@@ -468,7 +468,7 @@ function frame(now) {
     ctx.font = 'bold 40px sans-serif';
     ctx.fillText('GARUDA SKY POST', panelX + 30, panelY + 50);
     ctx.fillStyle = '#ffd38a';
-    ctx.font = 'bold 16px sans-serif';
+    ctx.font = 'bold 13px sans-serif';
     ctx.fillText('8 courses · 4 aircraft · 48 rings · 24 cargo drops · 16 thermals', panelX + 30, panelY + 95);
     ctx.fillStyle = '#eaf2ff';
     ctx.font = '16px sans-serif';

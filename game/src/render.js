@@ -107,64 +107,49 @@ function drawStars(ctx, w, h, course) {
 
 function drawSun(ctx, w, h, p, course) {
   const sx = w * 0.74, sy = h * 0.17;
-  const r = course.terrain === 'runway' ? 22 : 38;
-  // layered glow
-  for (let i = 3; i >= 1; i--) {
-    const glow = ctx.createRadialGradient(sx, sy, 2, sx, sy, r * (2 + i * 2));
-    glow.addColorStop(0, p.sun + '55');
+  const r = course.terrain === 'runway' ? 16 : 28;
+  // soft radial glow
+  for (let i = 4; i >= 1; i--) {
+    const glow = ctx.createRadialGradient(sx, sy, 1, sx, sy, r * (1.5 + i * 2.2));
+    glow.addColorStop(0, p.sun + '44');
     glow.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = glow;
-    ctx.fillRect(sx - r * (3 + i * 2), sy - r * (3 + i * 2), r * (6 + i * 4), r * (6 + i * 4));
+    ctx.fillRect(sx - r * (2 + i * 2.2), sy - r * (2 + i * 2.2), r * (4 + i * 4.4), r * (4 + i * 4.4));
   }
-  // horizontal light band
-  const band = ctx.createLinearGradient(0, sy - 2, 0, sy + 2);
-  band.addColorStop(0, 'rgba(255,255,255,0)');
-  band.addColorStop(0.5, p.sun + '66');
-  band.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = band;
-  ctx.fillRect(0, sy - 2, w, 4);
-  ctx.fillStyle = p.sun;
+  // small bright core
+  const core = ctx.createRadialGradient(sx, sy, 1, sx, sy, r * 0.9);
+  core.addColorStop(0, 'rgba(255,255,255,0.9)');
+  core.addColorStop(0.4, p.sun + 'cc');
+  core.addColorStop(1, p.sun + '00');
+  ctx.fillStyle = core;
   ctx.beginPath();
-  ctx.arc(sx, sy, r, 0, Math.PI * 2);
-  ctx.fill();
-  // bright core
-  ctx.fillStyle = 'rgba(255,255,255,0.7)';
-  ctx.beginPath();
-  ctx.arc(sx, sy, r * 0.35, 0, Math.PI * 2);
+  ctx.arc(sx, sy, r * 0.9, 0, Math.PI * 2);
   ctx.fill();
 }
 
 function drawCloud(ctx, c, f, w, h, course) {
   const baseX = ((c.x - f.x * 0.25) % (w * 1.4) + w * 1.4) % (w * 1.4) - w * 0.2;
   const y = c.y;
-  const warm = !(course.terrain === 'night' || course.terrain === 'runway' || course.terrain === 'bay');
-  const puffCount = 6 + (c.r > 40 ? 4 : 0);
+  const night = (course.terrain === 'night' || course.terrain === 'runway' || course.terrain === 'bay');
+  const warm = !night;
+  const rr = Math.min(c.r, 34);
   ctx.save();
-  for (let i = 0; i < puffCount; i++) {
-    const px = baseX + (i % 3) * (c.r * 0.45) - c.r * 0.45;
-    const py = y + Math.floor(i / 3) * (c.r * 0.22) - c.r * 0.22;
-    const rr = c.r * (0.5 + (i % 4) * 0.12);
-    const grad = ctx.createRadialGradient(px, py, 1, px, py, rr);
+  ctx.globalAlpha = night ? 0.22 : 0.28;
+  for (let i = 0; i < 5; i++) {
+    const px = baseX + (i % 3) * (rr * 0.4) - rr * 0.4;
+    const py = y + Math.floor(i / 3) * (rr * 0.18) - rr * 0.18;
+    const r2 = rr * (0.45 + (i % 3) * 0.1);
+    const grad = ctx.createRadialGradient(px, py, 1, px, py, r2);
     if (warm) {
-      grad.addColorStop(0, 'rgba(255,245,230,0.55)');
-      grad.addColorStop(0.5, 'rgba(255,210,180,0.35)');
-      grad.addColorStop(1, 'rgba(255,180,150,0)');
+      grad.addColorStop(0, 'rgba(255,200,160,0.5)');
+      grad.addColorStop(1, 'rgba(255,160,120,0)');
     } else {
-      grad.addColorStop(0, 'rgba(220,230,245,0.5)');
-      grad.addColorStop(0.5, 'rgba(180,200,230,0.3)');
-      grad.addColorStop(1, 'rgba(150,170,210,0)');
+      grad.addColorStop(0, 'rgba(150,170,200,0.45)');
+      grad.addColorStop(1, 'rgba(120,140,180,0)');
     }
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(px, py, rr, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // warm underside
-  if (warm) {
-    ctx.globalAlpha = 0.25;
-    ctx.fillStyle = 'rgba(255,170,110,0.6)';
-    ctx.beginPath();
-    ctx.ellipse(baseX, y + c.r * 0.35, c.r * 1.1, c.r * 0.25, 0, 0, Math.PI * 2);
+    ctx.arc(px, py, r2, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
@@ -208,10 +193,10 @@ function drawHorizonSilhouettes(ctx, w, h, course) {
     // volcano cone (centre-left) in front of hills
     ctx.fillStyle = 'rgba(70,60,55,0.95)';
     ctx.beginPath();
-    ctx.moveTo(w * 0.44, horizon);
-    ctx.lineTo(w * 0.30, horizon - 160);
-    ctx.lineTo(w * 0.36, horizon - 175);
-    ctx.lineTo(w * 0.52, horizon);
+    ctx.moveTo(w * 0.46, horizon);
+    ctx.lineTo(w * 0.26, horizon - 200);
+    ctx.lineTo(w * 0.34, horizon - 220);
+    ctx.lineTo(w * 0.54, horizon);
     ctx.closePath();
     ctx.fill();
     // ash streak
@@ -235,30 +220,20 @@ function drawHorizonSilhouettes(ctx, w, h, course) {
     // crater glow
     ctx.fillStyle = 'rgba(255,120,60,0.35)';
     ctx.beginPath();
-    ctx.ellipse(w * 0.36, horizon - 175, 14, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(w * 0.34, horizon - 220, 16, 8, 0, 0, Math.PI * 2);
     ctx.fill();
     // crater
     ctx.fillStyle = 'rgba(60,50,40,0.9)';
     ctx.beginPath();
-    ctx.ellipse(w * 0.36, horizon - 175, 9, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(w * 0.34, horizon - 220, 10, 6, 0, 0, Math.PI * 2);
     ctx.fill();
     // smoke wisp
     ctx.strokeStyle = 'rgba(200,200,210,0.6)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(w * 0.36, horizon - 180);
-    ctx.quadraticCurveTo(w * 0.32, horizon - 210, w * 0.36, horizon - 240);
+    ctx.moveTo(w * 0.34, horizon - 225);
+    ctx.quadraticCurveTo(w * 0.30, horizon - 260, w * 0.34, horizon - 300);
     ctx.stroke();
-    // snow cap on high peaks (small)
-    ctx.fillStyle = 'rgba(245,248,255,0.8)';
-    for (let x = 0; x <= w; x += 60) {
-      const ridge = horizon - Math.abs(Math.sin(x * 0.008)) * 40;
-      if (ridge < horizon - 25) {
-        ctx.beginPath();
-        ctx.arc(x, ridge, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
   } else {
     for (let layer = 0; layer < 3; layer++) {
       const alpha = 0.25 + layer * 0.15;
@@ -431,7 +406,7 @@ function drawGround(ctx, f, course, cam, w, h) {
     const scale0 = F / z0, scale1 = F / z1;
     const y0 = horizon + camH * scale0;
     const y1 = horizon + camH * scale1;
-    if (y0 > h) continue;
+    if (y1 > h) continue;
     const y1c = Math.min(y1, h);
     const rowIndex = i + Math.floor(baseZ / 30);
     const riverX = Math.sin((baseZ + z0) * 0.0025) * (course.terrain === 'mountains' ? 60 : 240) + (course.id === 'java-sea-run' || course.id === 'bali-strait' ? 180 : 0);
@@ -710,14 +685,6 @@ function drawMountainPeaks(ctx, f, course, cam, w, h) {
     }
     ctx.lineTo(w, horizon);
     ctx.closePath();
-    ctx.fill();
-  }
-  // snow on high crests
-  ctx.fillStyle = 'rgba(245,248,255,0.85)';
-  for (let x = 0; x <= w; x += 40) {
-    const ridge = h * 0.40 - Math.abs(Math.sin(x * 0.006)) * 30;
-    ctx.beginPath();
-    ctx.arc(x, ridge, 3, 0, Math.PI * 2);
     ctx.fill();
   }
   // pine clusters
@@ -1041,11 +1008,11 @@ function drawRings(ctx, f, rings, cam, w, h, time) {
     if (!p) continue;
     const isNext = i === nextIndex;
     const pulse = isNext ? (1 + 0.1 * Math.sin(time * 4)) : 1;
-    const radius = (isNext ? 46 : 16) * p.scale * pulse;
+    const radius = (isNext ? 36 : 16) * p.scale * pulse;
     // outer glow
     if (isNext) {
       const glow = ctx.createRadialGradient(p.x, p.y, radius * 0.4, p.x, p.y, radius * 2.4);
-      glow.addColorStop(0, 'rgba(255,211,138,0.7)');
+      glow.addColorStop(0, 'rgba(255,211,138,0.85)');
       glow.addColorStop(1, 'rgba(255,211,138,0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
@@ -1054,15 +1021,9 @@ function drawRings(ctx, f, rings, cam, w, h, time) {
     }
     // torus
     ctx.strokeStyle = isNext ? '#ffd38a' : 'rgba(127,211,255,0.55)';
-    ctx.lineWidth = isNext ? 8 : 3;
+    ctx.lineWidth = isNext ? 18 : 4;
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, radius, radius * 0.92, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    // inner
-    ctx.strokeStyle = isNext ? 'rgba(255,240,200,0.9)' : 'rgba(127,211,255,0.25)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y, radius * 0.62, radius * 0.58, 0, 0, Math.PI * 2);
     ctx.stroke();
     // small badge for next
     if (isNext) {

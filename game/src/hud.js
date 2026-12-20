@@ -122,7 +122,7 @@ export function drawHUD(ctx, state) {
   // wind arrow
   const wdir = (course.windDir || 0) * Math.PI / 180;
   const wx = Math.sin(wdir), wz = Math.cos(wdir);
-  const aw = 18, ah = 54;
+  const aw = 24, ah = 60;
   ctx.fillStyle = 'rgba(0,0,0,0.92)';
   ctx.strokeStyle = '#7fd3ff';
   ctx.lineWidth = 1.5;
