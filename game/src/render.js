@@ -355,20 +355,20 @@ function drawGround(ctx, f, course, cam, w, h) {
     if (y0 > h) continue;
     const y1c = Math.min(y1, h);
     const rowIndex = i + Math.floor(baseZ / 30);
-    const riverX = Math.sin((baseZ + z0) * 0.0025) * 240 + (course.id === 'java-sea-run' || course.id === 'bali-strait' ? 180 : 0);
+    const riverX = Math.sin((baseZ + z0) * 0.0025) * (course.terrain === 'mountains' ? 60 : 240) + (course.id === 'java-sea-run' || course.id === 'bali-strait' ? 180 : 0);
 
     for (let ci = -16; ci <= 16; ci++) {
       const worldX0 = baseX + ci * 30;
       const worldX1 = baseX + (ci + 1) * 30;
       const colIndex = ci + Math.floor(baseX / 60);
-      const noiseOffsetX = (course.id === 'java-sea-run' || course.id === 'bali-strait') ? 2.5 : 0;
+      const noiseOffsetX = course.terrain === 'mountains' ? 5.0 : ((course.id === 'java-sea-run' || course.id === 'bali-strait') ? 2.5 : 0);
       const n = vnoise((colIndex + noiseOffsetX) / 4, rowIndex / 4, seed);
       const n2 = vnoise(colIndex / 4 + 100, rowIndex / 4 + 100, seed);
       let type = 'field';
       if (Math.abs((worldX0 + 15) - riverX) < 25) type = (course.terrain === 'runway' ? 'road' : 'river');
       if (course.terrain === 'mountains' && type === 'sand') type = 'field';
-      else if (n < 0.22) type = 'water';
-      else if (n < 0.27) type = 'sand';
+      else if (n < (course.terrain === 'mountains' ? 0.08 : 0.22)) type = 'water';
+      else if (n < (course.terrain === 'mountains' ? 0.12 : 0.27)) type = 'sand';
       else if (n < 0.72) type = 'field';
       else if (n < 0.88) type = 'forest';
       else type = 'village';
@@ -415,17 +415,23 @@ function drawGround(ctx, f, course, cam, w, h) {
             const fy = cy + (vnoise(colIndex, rowIndex + f2, seed) - 0.5) * (y1 - y0) * 0.4;
             ctx.fillRect(fx, fy, 3 * sc, 1.5 * sc);
           }
-          // boat (water only)
+          // boat (water only): white sail + dark hull line
           if ((type === 'water' || type === 'river') && vnoise(colIndex + 13, rowIndex + 13, seed) > 0.65) {
-            ctx.fillStyle = '#e8e0d0';
-            ctx.fillRect(cx - 4 * sc, cy - 1 * sc, 8 * sc, 2 * sc);
-            ctx.fillStyle = '#8a6a4a';
+            ctx.strokeStyle = '#1a1a1a';
+            ctx.lineWidth = 1.5;
             ctx.beginPath();
-            ctx.moveTo(cx, cy - 6 * sc);
-            ctx.lineTo(cx - 3 * sc, cy - 1 * sc);
-            ctx.lineTo(cx + 3 * sc, cy - 1 * sc);
+            ctx.moveTo(cx - 5 * sc, cy);
+            ctx.lineTo(cx + 5 * sc, cy);
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(255,255,255,0.9)';
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - 8 * sc);
+            ctx.lineTo(cx - 4 * sc, cy);
+            ctx.lineTo(cx + 4 * sc, cy);
             ctx.closePath();
             ctx.fill();
+            ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+            ctx.stroke();
           }
         }
         if (type === 'forest') {
@@ -811,55 +817,53 @@ function drawThermals(ctx, f, thermals, cam, w, h, time) {
   thermals.forEach((t, idx) => {
     const base = project(f, cam, t.x, t.z, 0, w, h);
     if (!base) return;
-    const top = project(f, cam, t.x, t.z, t.y + 170, w, h);
-    if (!top) return;
-    // translucent spiral column
-    const colGrad = ctx.createLinearGradient(base.x, base.y, base.x, top.y);
-    colGrad.addColorStop(0, 'rgba(180,220,255,0.35)');
-    colGrad.addColorStop(1, 'rgba(180,220,255,0)');
-    ctx.fillStyle = colGrad;
+    const rise = Math.min(120, 90 * base.scale);
+    // ground ellipse
+    ctx.fillStyle = 'rgba(180,220,255,0.25)';
     ctx.beginPath();
-    ctx.ellipse(base.x, (base.y + top.y) / 2, 23 * base.scale, (base.y - top.y) / 2, 0, 0, Math.PI * 2);
+    ctx.ellipse(base.x, base.y, 26 * base.scale, 8 * base.scale, 0, 0, Math.PI * 2);
     ctx.fill();
-    // spiral bands
-    ctx.strokeStyle = 'rgba(220,240,255,0.4)';
-    ctx.lineWidth = 2;
-    for (let b = 0; b < 5; b++) {
-      const yy = base.y - (b + 0.5) * ((base.y - top.y) / 5);
-      const rr = 12 * base.scale * (1 - b * 0.12);
-      ctx.beginPath();
-      ctx.ellipse(base.x, yy, rr, rr * 0.35, b * 0.4, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    const grad = ctx.createLinearGradient(top.x, top.y, base.x, base.y);
-    grad.addColorStop(0, 'rgba(180,220,255,0)');
-    grad.addColorStop(0.5, 'rgba(180,220,255,0.18)');
-    grad.addColorStop(1, 'rgba(180,220,255,0.32)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.ellipse(base.x, base.y, 18 * base.scale, 5 * base.scale, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(220,240,255,0.35)';
+    ctx.strokeStyle = 'rgba(220,240,255,0.45)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.ellipse(base.x, base.y, 18 * base.scale, 5 * base.scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(base.x, base.y, 26 * base.scale, 8 * base.scale, 0, 0, Math.PI * 2);
     ctx.stroke();
-    // particles spiral
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    for (let i = 0; i < 6; i++) {
-      const ang = time * 2 + i * 1.05;
-      const px = base.x + Math.cos(ang) * (28 * base.scale);
-      const py = base.y - (i * 6 * base.scale) - (Math.sin(time * 3 + i) * 4 * base.scale);
+    // 3 stacked rings rising
+    for (let r = 0; r < 3; r++) {
+      const y = base.y - (r + 1) * (rise / 3);
+      const rr = (20 - r * 4) * base.scale;
+      ctx.strokeStyle = `rgba(220,240,255,${0.45 - r * 0.1})`;
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(px, py, 1.5 * base.scale, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.ellipse(base.x, y, rr, rr * 0.35, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // particles
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      for (let i = 0; i < 4; i++) {
+        const ang = time * 2 + i * 1.6 + r;
+        const px = base.x + Math.cos(ang) * (rr * 0.8);
+        const py = y + Math.sin(time * 3 + i + r) * 3 * base.scale;
+        ctx.beginPath();
+        ctx.arc(px, py, 1.5 * base.scale, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
-    // marker (only nearest, with collision check)
+    // birds circling
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.lineWidth = 1;
+    for (let b = 0; b < 2; b++) {
+      const ang = time * 1.5 + b * Math.PI;
+      const bx = base.x + Math.cos(ang) * (22 * base.scale);
+      const by = base.y - rise * 0.6 + Math.sin(ang) * (6 * base.scale);
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx - 4, by - 2);
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + 4, by - 2);
+      ctx.stroke();
+    }
+    // label pill (nearest only)
     if (idx === nearestIdx) {
-      // collision check against drops/rings
-      let hide = false;
-      const state = window.__dropTargets || [];
-      // approximate: check distance to bottom-center? We'll just draw with backing pill.
       ctx.fillStyle = 'rgba(0,0,0,0.65)';
       ctx.beginPath();
       ctx.roundRect(base.x + 28, base.y - 20, 62, 16, 6);
