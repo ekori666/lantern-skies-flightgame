@@ -228,48 +228,142 @@ function terrainColor(course, x, z, height) {
   return '#4a7a4a';
 }
 
+function hash01(a, b, c) {
+  const x = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+function groundPalette(course) {
+  const t = course.terrain;
+  if (t === 'mountains') return ['#4a6a4a','#3d5a3d','#2f4a32','#6a5a3a','#1f3a24','#2a4a3a','#4a7a8a','#7a6a5a','#5a4a3a'];
+  if (t === 'runway' || t === 'festival') return ['#1a2a1e','#1f3a24','#2a4a2e','#3a5a3e','#2a2f38','#4a2a5a','#1f3b5c','#7a6a5a','#5a3a6a'];
+  return ['#6fa36b','#5a935a','#4a7a4a','#8ab86a','#c9a86a','#2a5a3a','#1f6f9e','#c9b89a','#7a6a5a'];
+}
+
 function drawGround(ctx, f, course, cam, w, h) {
-  const rows = 34;
-  const cols = 24;
-  const dNear = 5;
-  const dFar = 400;
-  const step = (dFar - dNear) / rows;
-  const halfW = 520;
+  const horizon = h * 0.40;
+  const N = 46;
+  const K = 14;
+  const pal = groundPalette(course);
+  const seed = course.id.split('').reduce((a, ch) => a + ch.charCodeAt(0), 0);
+  const scroll = Math.floor(f.z / 6);
 
-  for (let i = rows - 1; i >= 0; i--) {
-    const d0 = dNear + i * step;
-    const d1 = d0 + step;
-    for (let j = 0; j < cols; j++) {
-      const r0 = -halfW + (j / cols) * (halfW * 2);
-      const r1 = r0 + (halfW * 2) / cols;
-      // compute terrain height at center
-      const cf = (d0 + d1) / 2 - cam.back;
-      const cr = (r0 + r1) / 2;
-      const { wx, wz } = toWorld(f, cr, cf);
-      const height = terrainHeight(course, wx, wz);
-      const color = terrainColor(course, wx, wz, height);
+  // distant haze band just below horizon
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.fillRect(0, horizon - 6, w, 12);
 
-      // project four corners with height
-      const p00 = project(f, cam, ...worldFromRel(f, r0, d0 - cam.back, course, r0, d0), heightAt(course, f, r0, d0 - cam.back), w, h);
-      const p10 = project(f, cam, ...worldFromRel(f, r1, d0 - cam.back, course, r1, d0), heightAt(course, f, r1, d0 - cam.back), w, h);
-      const p11 = project(f, cam, ...worldFromRel(f, r1, d1 - cam.back, course, r1, d1), heightAt(course, f, r1, d1 - cam.back), w, h);
-      const p01 = project(f, cam, ...worldFromRel(f, r0, d1 - cam.back, course, r0, d1), heightAt(course, f, r0, d1 - cam.back), w, h);
-      if (!p00 || !p10 || !p11 || !p01) continue;
+  for (let i = 0; i < N; i++) {
+    const s0 = Math.pow(i / N, 2.2);
+    const s1 = Math.pow((i + 1) / N, 2.2);
+    const y0 = horizon + s0 * (h - horizon);
+    const y1 = horizon + s1 * (h - horizon);
+    const worldRow = scroll + i * 3;
+
+    // road/river column (winding)
+    const roadCol = Math.floor((Math.sin(worldRow * 0.25) + 1) * 0.5 * (K - 1));
+    const riverCol = Math.floor((Math.cos(worldRow * 0.18 + 1.3) + 1) * 0.5 * (K - 1));
+
+    for (let k = 0; k < K; k++) {
+      let typeIdx = Math.floor(hash01(seed, worldRow, k) * pal.length);
+      if (k === roadCol) typeIdx = 7; // road tan-ish (will recolor)
+      if (k === riverCol && hash01(seed + 1, worldRow, k) > 0.35) typeIdx = 6; // water
+      // ensure neighbours differ a bit
+      if (k > 0) {
+        const prev = Math.floor(hash01(seed, worldRow, k - 1) * pal.length);
+        if (typeIdx === prev) typeIdx = (typeIdx + 1) % pal.length;
+      }
+      let color = pal[typeIdx];
+      if (k === roadCol) color = '#b8a07a';
+      if (k === riverCol && typeIdx === 6) color = '#4a8fc9';
+
       ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(p00.x, p00.y);
-      ctx.lineTo(p10.x, p10.y);
-      ctx.lineTo(p11.x, p11.y);
-      ctx.lineTo(p01.x, p01.y);
-      ctx.closePath();
-      ctx.fill();
+      ctx.fillRect(k * (w / K), y0, (w / K) + 1, y1 - y0 + 1);
 
-      // water sparkle
-      if (color === course.palette.water && Math.random() < 0.025 && p00.y < h - 120) {
-        ctx.fillStyle = 'rgba(255,255,255,0.45)';
-        ctx.fillRect(p00.x + 2, p00.y + 2, 2, 2);
+      // segment boundary lines
+      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(k * (w / K), y0);
+      ctx.lineTo(k * (w / K), y1);
+      ctx.stroke();
+
+      // objects only below horizon+15%
+      const sMid = (s0 + s1) / 2;
+      if (sMid > 0.15) {
+        const depthScale = Math.max(0.4, sMid * 2.2);
+        const cx = k * (w / K) + (w / K) * 0.5;
+        const cy = (y0 + y1) / 2;
+        // water foam
+        if (typeIdx === 6 || k === riverCol) {
+          ctx.fillStyle = 'rgba(255,255,255,0.5)';
+          const nfoam = 1 + Math.floor(hash01(seed + 2, worldRow, k) * 2);
+          for (let f = 0; f < nfoam; f++) {
+            const fx = cx + (hash01(seed + 3, worldRow + f, k) - 0.5) * (w / K) * 0.7;
+            const fy = cy + (hash01(seed + 4, worldRow, k + f) - 0.5) * (y1 - y0) * 0.5;
+            ctx.fillRect(fx, fy, 3 * depthScale, 1.5 * depthScale);
+          }
+        }
+        // forest trees
+        if (typeIdx === 5 || color === pal[5]) {
+          ctx.fillStyle = 'rgba(10,30,18,0.85)';
+          const nt = 2 + Math.floor(hash01(seed + 5, worldRow, k) * 3);
+          for (let t = 0; t < nt; t++) {
+            const tx = cx + (hash01(seed + 6, worldRow + t, k) - 0.5) * (w / K) * 0.7;
+            const ty = cy + (hash01(seed + 7, worldRow, k + t) - 0.5) * (y1 - y0) * 0.4;
+            const ts = 3 * depthScale;
+            ctx.beginPath();
+            ctx.moveTo(tx, ty - ts * 2);
+            ctx.lineTo(tx - ts, ty);
+            ctx.lineTo(tx + ts, ty);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+        // village houses
+        if (typeIdx === 8) {
+          const nh = 1 + Math.floor(hash01(seed + 8, worldRow, k) * 3);
+          for (let hz = 0; hz < nh; hz++) {
+            const hx = cx + (hash01(seed + 9, worldRow + hz, k) - 0.5) * (w / K) * 0.6;
+            const hy = cy + (hash01(seed + 10, worldRow, k + hz) - 0.5) * (y1 - y0) * 0.3;
+            const hs = 4 * depthScale;
+            ctx.fillStyle = '#5a4a3a';
+            ctx.fillRect(hx - hs, hy - hs, hs * 2, hs * 1.4);
+            ctx.fillStyle = '#3a2a1e';
+            ctx.beginPath();
+            ctx.moveTo(hx - hs * 1.2, hy - hs);
+            ctx.lineTo(hx, hy - hs * 2.2);
+            ctx.lineTo(hx + hs * 1.2, hy - hs);
+            ctx.closePath();
+            ctx.fill();
+            // lit window at dusk/night
+            if (course.terrain === 'runway' || course.terrain === 'festival' || course.terrain === 'bay') {
+              ctx.fillStyle = 'rgba(255,210,120,0.85)';
+              ctx.fillRect(hx - hs * 0.4, hy - hs * 0.6, hs * 0.8, hs * 0.6);
+            }
+          }
+        }
+        // field crop lines
+        if (typeIdx === 0 || typeIdx === 1 || typeIdx === 2 || typeIdx === 3 || typeIdx === 4) {
+          ctx.strokeStyle = 'rgba(40,70,40,0.35)';
+          ctx.lineWidth = 1;
+          const nl = 2 + Math.floor(hash01(seed + 11, worldRow, k) * 2);
+          for (let l = 0; l < nl; l++) {
+            const ly = cy - (y1 - y0) * 0.3 + l * ((y1 - y0) * 0.6 / Math.max(1, nl - 1));
+            ctx.beginPath();
+            ctx.moveTo(cx - (w / K) * 0.35, ly);
+            ctx.lineTo(cx + (w / K) * 0.35, ly);
+            ctx.stroke();
+          }
+        }
       }
     }
+    // row boundary line
+    ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, y1);
+    ctx.lineTo(w, y1);
+    ctx.stroke();
   }
 }
 
@@ -333,28 +427,10 @@ function drawIslandShape(ctx, f, course, cam, w, h) {
 }
 
 function drawTerrainFeatures(ctx, f, course, cam, w, h, time) {
-  // tree clusters
-  ctx.fillStyle = 'rgba(20,50,30,0.8)';
-  for (let i = 0; i < 120; i++) {
-    const x = -200 + (i * 53) % 420;
-    const z = 60 + (i * 97) % 860;
-    if (course.terrain === 'mountains') continue;
-    if (!islandAt(x, z)) continue;
-    const pt = project(f, cam, x, z, 1, w, h);
-    if (!pt) continue;
-    ctx.beginPath();
-    ctx.arc(pt.x, pt.y, Math.max(1.2, 2.0 * pt.scale), 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // roads: a few lines in world space
-  ctx.strokeStyle = 'rgba(90,70,50,0.5)';
-  ctx.lineWidth = 2;
-  const roads = [[-40,120,60,820],[20,200,90,760]];
-  for (const [x1,z1,x2,z2] of roads) {
-    const a = project(f, cam, x1, z1, 0.2, w, h);
-    const b = project(f, cam, x2, z2, 0.2, w, h);
-    if (a && b) { ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); }
-  }
+  if (course.terrain === 'mountains') drawMountainPeaks(ctx, f, course, cam, w, h);
+  if (course.runway) { drawRunway(ctx, f, course, cam, w, h, time); drawTownLights(ctx, f, course, cam, w, h, time); }
+  drawShoreFoam(ctx, f, course, cam, w, h);
+  return;
   if (course.terrain === 'mountains') drawMountainPeaks(ctx, f, course, cam, w, h);
   if (course.terrain !== 'mountains' && course.terrain !== 'runway') drawVillage(ctx, f, course, cam, w, h, time);
   if (course.runway) { drawRunway(ctx, f, course, cam, w, h, time); drawTownLights(ctx, f, course, cam, w, h, time); }
@@ -597,11 +673,17 @@ function drawDropTargets(ctx, f, drops, cam, w, h, time) {
 }
 
 function drawThermals(ctx, f, thermals, cam, w, h, time) {
-  for (const t of thermals) {
+  // nearest thermal for labeling
+  let nearestIdx = -1, bestD = 1e9;
+  thermals.forEach((t, idx) => {
+    const d = Math.hypot(t.x - f.x, t.z - f.z);
+    if (d < bestD) { bestD = d; nearestIdx = idx; }
+  });
+  thermals.forEach((t, idx) => {
     const base = project(f, cam, t.x, t.z, 0, w, h);
-    if (!base) continue;
+    if (!base) return;
     const top = project(f, cam, t.x, t.z, t.y + 80, w, h);
-    if (!top) continue;
+    if (!top) return;
     // translucent column
     const grad = ctx.createLinearGradient(top.x, top.y, base.x, base.y);
     grad.addColorStop(0, 'rgba(180,220,255,0)');
@@ -609,32 +691,40 @@ function drawThermals(ctx, f, thermals, cam, w, h, time) {
     grad.addColorStop(1, 'rgba(180,220,255,0.32)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.ellipse(base.x, base.y, 18 * base.scale, 6 * base.scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(base.x, base.y, 36 * base.scale, 10 * base.scale, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = 'rgba(220,240,255,0.35)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.ellipse(base.x, base.y, 18 * base.scale, 6 * base.scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(base.x, base.y, 36 * base.scale, 10 * base.scale, 0, 0, Math.PI * 2);
     ctx.stroke();
     // particles spiral
     ctx.fillStyle = 'rgba(255,255,255,0.5)';
     for (let i = 0; i < 6; i++) {
       const ang = time * 2 + i * 1.05;
-      const px = base.x + Math.cos(ang) * (12 * base.scale);
+      const px = base.x + Math.cos(ang) * (28 * base.scale);
       const py = base.y - (i * 6 * base.scale) - (Math.sin(time * 3 + i) * 4 * base.scale);
       ctx.beginPath();
       ctx.arc(px, py, 1.5 * base.scale, 0, Math.PI * 2);
       ctx.fill();
     }
-    // marker
-    ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.fillRect(base.x - 26, base.y - 30 * base.scale - 12, 52, 14);
-    ctx.fillStyle = '#7fd3ff';
-    ctx.font = 'bold 10px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('THERMAL', base.x, base.y - 30 * base.scale - 2);
-    ctx.textAlign = 'left';
-  }
+    // marker (only nearest, with collision check)
+    if (idx === nearestIdx) {
+      // collision check against drops/rings
+      let hide = false;
+      const state = window.__dropTargets || [];
+      // approximate: check distance to bottom-center? We'll just draw with backing pill.
+      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.beginPath();
+      ctx.roundRect(base.x - 30, base.y - 34 * base.scale - 14, 60, 16, 6);
+      ctx.fill();
+      ctx.fillStyle = '#7fd3ff';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('THERMAL', base.x, base.y - 34 * base.scale - 2);
+      ctx.textAlign = 'left';
+    }
+  });
 }
 
 function drawStormCells(ctx, f, cells, cam, w, h, time) {

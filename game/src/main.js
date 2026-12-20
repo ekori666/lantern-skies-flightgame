@@ -269,6 +269,8 @@ function setupShot() {
     flight.x = -42; flight.z = 120; flight.alt = 15; flight.speed = 0.5; flight.heading = 0; flight.roll = -0.25; flight.pitch = 0.12;
     shotHideDropTarget = true;
     rings[0].passed = true;
+    if (thermals[0]) { thermals[0].x = -120; thermals[0].z = 320; }
+    if (thermals[1]) { thermals[1].x = 100; thermals[1].z = 700; }
     score = 120;
     elapsed = 38;
     screenshotMode = true;
