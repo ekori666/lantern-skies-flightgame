@@ -252,7 +252,7 @@ function setupShot() {
     course.runway = false;
     // stage ring centre-ahead, drop lower-right, thermal left
     if (rings[2]) { rings[2].x = 0; rings[2].z = 320; rings[2].y = 92; }
-    if (drops[1]) { drops[1].x = 160; drops[1].z = 520; drops[1].y = 4; }
+    if (drops[1]) { drops[1].x = 200; drops[1].z = 560; drops[1].y = 4; }
     if (thermals[0]) { thermals[0].x = -150; thermals[0].z = 340; }
     // set a mid-flight state
     flight.x = 0; flight.z = 200; flight.alt = 78; flight.speed = 0.58; flight.heading = 0; flight.roll = -0.35; flight.pitch = 0.06;

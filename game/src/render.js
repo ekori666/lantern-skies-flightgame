@@ -190,42 +190,49 @@ function drawHorizonSilhouettes(ctx, w, h, course) {
       const y = horizon - 5 - (i % 5) * 3;
       ctx.fillRect(x, y, 2, 2);
     }
-    // volcano cone (centre-left) in front of hills
+    // volcano cone (centre-left) in front of hills: proper cone sitting on horizon
+    const vx = w * 0.34;
+    const vh = 150;
+    // base shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(vx, horizon + 2, 46, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // cone body
     ctx.fillStyle = 'rgba(70,60,55,0.95)';
     ctx.beginPath();
-    ctx.moveTo(w * 0.46, horizon);
-    ctx.lineTo(w * 0.26, horizon - 200);
-    ctx.lineTo(w * 0.34, horizon - 220);
-    ctx.lineTo(w * 0.54, horizon);
+    ctx.moveTo(vx - 44, horizon);
+    ctx.lineTo(vx, horizon - vh);
+    ctx.lineTo(vx + 44, horizon);
     ctx.closePath();
     ctx.fill();
-    // ash streak
-    ctx.fillStyle = 'rgba(90,80,70,0.5)';
+    // shaded left side
+    ctx.fillStyle = 'rgba(40,35,30,0.7)';
     ctx.beginPath();
-    ctx.moveTo(w * 0.36, horizon - 175);
-    ctx.lineTo(w * 0.34, horizon - 120);
-    ctx.lineTo(w * 0.38, horizon - 110);
-    ctx.lineTo(w * 0.40, horizon - 170);
+    ctx.moveTo(vx - 44, horizon);
+    ctx.lineTo(vx, horizon - vh);
+    ctx.lineTo(vx - 8, horizon - vh + 12);
+    ctx.lineTo(vx - 30, horizon);
     ctx.closePath();
     ctx.fill();
-    // ridge shading on cone
-    ctx.fillStyle = 'rgba(20,35,25,0.6)';
+    // shaded right side lighter
+    ctx.fillStyle = 'rgba(100,85,75,0.5)';
     ctx.beginPath();
-    ctx.moveTo(w * 0.42, horizon);
-    ctx.lineTo(w * 0.36, horizon - 145);
-    ctx.lineTo(w * 0.40, horizon - 140);
-    ctx.lineTo(w * 0.46, horizon);
+    ctx.moveTo(vx + 8, horizon - vh + 12);
+    ctx.lineTo(vx + 44, horizon);
+    ctx.lineTo(vx + 20, horizon);
+    ctx.lineTo(vx + 4, horizon - vh + 20);
     ctx.closePath();
     ctx.fill();
     // crater glow
     ctx.fillStyle = 'rgba(255,120,60,0.35)';
     ctx.beginPath();
-    ctx.ellipse(w * 0.34, horizon - 220, 16, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(vx, horizon - vh, 12, 6, 0, 0, Math.PI * 2);
     ctx.fill();
     // crater
     ctx.fillStyle = 'rgba(60,50,40,0.9)';
     ctx.beginPath();
-    ctx.ellipse(w * 0.34, horizon - 220, 10, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(vx, horizon - vh, 8, 4, 0, 0, Math.PI * 2);
     ctx.fill();
     // smoke wisp
     ctx.strokeStyle = 'rgba(200,200,210,0.6)';
@@ -892,7 +899,7 @@ function drawDropTargets(ctx, f, drops, cam, w, h, time) {
     ctx.stroke();
   }
   // label pill above
-  const lx = base.x, ly = base.y - r * 2.6;
+  const lx = base.x, ly = base.y - r * 3.4;
   ctx.fillStyle = 'rgba(0,0,0,0.7)';
   ctx.beginPath();
   ctx.roundRect(lx - 26, ly - 8, 52, 16, 6);
@@ -1012,7 +1019,7 @@ function drawRings(ctx, f, rings, cam, w, h, time) {
     // outer glow
     if (isNext) {
       const glow = ctx.createRadialGradient(p.x, p.y, radius * 0.4, p.x, p.y, radius * 2.4);
-      glow.addColorStop(0, 'rgba(255,211,138,0.85)');
+      glow.addColorStop(0, 'rgba(255,159,28,0.85)');
       glow.addColorStop(1, 'rgba(255,211,138,0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
@@ -1020,7 +1027,7 @@ function drawRings(ctx, f, rings, cam, w, h, time) {
       ctx.fill();
     }
     // torus
-    ctx.strokeStyle = isNext ? '#ffd38a' : 'rgba(127,211,255,0.55)';
+    ctx.strokeStyle = isNext ? '#ff9f1c' : 'rgba(127,211,255,0.55)';
     ctx.lineWidth = isNext ? 18 : 4;
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, radius, radius * 0.92, 0, 0, Math.PI * 2);
