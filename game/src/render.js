@@ -141,8 +141,25 @@ function drawCloud(ctx, c, f, w, h, course) {
 
 function drawHorizonSilhouettes(ctx, w, h, course) {
   const baseY = h * 0.40;
+  const horizon = h * 0.40;
   ctx.save();
   if (course.terrain === 'mountains') {
+    // volcano cone
+    ctx.fillStyle = 'rgba(30,45,35,0.9)';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.55, horizon);
+    ctx.lineTo(w * 0.48, horizon - 90);
+    ctx.lineTo(w * 0.52, horizon - 100);
+    ctx.lineTo(w * 0.62, horizon);
+    ctx.closePath();
+    ctx.fill();
+    // smoke wisp
+    ctx.strokeStyle = 'rgba(200,200,210,0.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.5, horizon - 100);
+    ctx.quadraticCurveTo(w * 0.46, horizon - 130, w * 0.5, horizon - 150);
+    ctx.stroke();
     ctx.fillStyle = 'rgba(20,40,30,0.85)';
     ctx.beginPath();
     ctx.moveTo(0, baseY);
@@ -240,77 +257,145 @@ function groundPalette(course) {
   return ['#6fa36b','#5a935a','#4a7a4a','#8ab86a','#c9a86a','#2a5a3a','#1f6f9e','#c9b89a','#7a6a5a'];
 }
 
+function mixHex(a, b, t) {
+  const pa = a.replace('#',''); const pb = b.replace('#','');
+  const na = parseInt(pa,16), nb = parseInt(pb,16);
+  const ra=(na>>16)&255, ga=(na>>8)&255, ba=na&255;
+  const rb=(nb>>16)&255, gb=(nb>>8)&255, bb=nb&255;
+  const r=Math.round(ra+(rb-ra)*t), g=Math.round(ga+(gb-ga)*t), bl=Math.round(ba+(bb-ba)*t);
+  return `rgb(${r},${g},${bl})`;
+}
+
+function vnoise(x, z, seed) {
+  const x0 = Math.floor(x), z0 = Math.floor(z);
+  const fx = x - x0, fz = z - z0;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sz = fz * fz * (3 - 2 * fz);
+  const h = (a, b) => {
+    const v = Math.sin(a * 12.9898 + b * 78.233 + seed * 0.1) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const a = h(x0, z0), b = h(x0 + 1, z0), c = h(x0, z0 + 1), d = h(x0 + 1, z0 + 1);
+  return a * (1 - sx) * (1 - sz) + b * sx * (1 - sz) + c * (1 - sx) * sz + d * sx * sz;
+}
+
+function cellColor(type, n, n2, course) {
+  const t = course.terrain;
+  const p = course.palette;
+  if (type === 'water') return p.water;
+  if (type === 'river') return '#4a8fc9';
+  if (type === 'road') return '#b8a07a';
+  if (type === 'sand') return '#c9b89a';
+  if (type === 'forest') {
+    if (t === 'mountains') return '#1f3a24';
+    if (t === 'runway' || t === 'festival') return '#1a2a1e';
+    return '#2a5a3a';
+  }
+  if (type === 'village') {
+    if (t === 'festival') return '#5a3a6a';
+    return '#7a6a5a';
+  }
+  // field
+  if (t === 'mountains') {
+    return n2 > 0.5 ? '#7a9a6a' : '#5a7a5a';
+  }
+  if (t === 'runway' || t === 'festival') {
+    return n2 > 0.5 ? '#2a4a2e' : '#1f3a24';
+  }
+  return n2 > 0.5 ? '#7ab86a' : '#5fa06b';
+}
+
 function drawGround(ctx, f, course, cam, w, h) {
   const horizon = h * 0.40;
-  const N = 46;
-  const K = 14;
-  const pal = groundPalette(course);
+  const F = 900, camH = 55;
   const seed = course.id.split('').reduce((a, ch) => a + ch.charCodeAt(0), 0);
-  const scroll = Math.floor(f.z / 6);
+  const baseX = Math.floor(f.x / 60) * 60;
+  const baseZ = f.z;
+  const rows = 24;
+  const cols = 19; // -9..9
+  const zScale = 1.22;
+  const zStart = 30;
+  const hazeColor = course.palette.skyBot;
 
-  // distant haze band just below horizon
-  ctx.fillStyle = 'rgba(255,255,255,0.06)';
-  ctx.fillRect(0, horizon - 6, w, 12);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, horizon, w, h - horizon);
+  ctx.clip();
 
-  for (let i = 0; i < N; i++) {
-    const s0 = Math.pow(i / N, 2.2);
-    const s1 = Math.pow((i + 1) / N, 2.2);
-    const y0 = horizon + s0 * (h - horizon);
-    const y1 = horizon + s1 * (h - horizon);
-    const worldRow = scroll + i * 3;
+  for (let i = 0; i < rows; i++) {
+    const z0 = zStart * Math.pow(zScale, i);
+    const z1 = zStart * Math.pow(zScale, i + 1);
+    const scale0 = F / z0, scale1 = F / z1;
+    const y0 = horizon + camH * scale0;
+    const y1 = horizon + camH * scale1;
+    if (y0 > h) continue;
+    const y1c = Math.min(y1, h);
+    const rowIndex = i + Math.floor(baseZ / 30);
+    const riverX = Math.sin((baseZ + z0) * 0.0025) * 240;
 
-    // road/river column (winding)
-    const roadCol = Math.floor((Math.sin(worldRow * 0.25) + 1) * 0.5 * (K - 1));
-    const riverCol = Math.floor((Math.cos(worldRow * 0.18 + 1.3) + 1) * 0.5 * (K - 1));
+    for (let ci = -9; ci <= 9; ci++) {
+      const worldX0 = baseX + ci * 60;
+      const worldX1 = baseX + (ci + 1) * 60;
+      const colIndex = ci + Math.floor(baseX / 60);
+      const n = vnoise(colIndex / 4, rowIndex / 4, seed);
+      const n2 = vnoise(colIndex / 4 + 100, rowIndex / 4 + 100, seed);
+      let type = 'field';
+      if (Math.abs((worldX0 + 30) - riverX) < 30) type = (course.terrain === 'runway' ? 'road' : 'river');
+      else if (n < 0.32) type = 'water';
+      else if (n < 0.42) type = 'sand';
+      else if (n < 0.72) type = 'field';
+      else if (n < 0.88) type = 'forest';
+      else type = 'village';
 
-    for (let k = 0; k < K; k++) {
-      let typeIdx = Math.floor(hash01(seed, worldRow, k) * pal.length);
-      if (k === roadCol) typeIdx = 7; // road tan-ish (will recolor)
-      if (k === riverCol && hash01(seed + 1, worldRow, k) > 0.35) typeIdx = 6; // water
-      // ensure neighbours differ a bit
-      if (k > 0) {
-        const prev = Math.floor(hash01(seed, worldRow, k - 1) * pal.length);
-        if (typeIdx === prev) typeIdx = (typeIdx + 1) % pal.length;
-      }
-      let color = pal[typeIdx];
-      if (k === roadCol) color = '#b8a07a';
-      if (k === riverCol && typeIdx === 6) color = '#4a8fc9';
-
-      ctx.fillStyle = color;
-      ctx.fillRect(k * (w / K), y0, (w / K) + 1, y1 - y0 + 1);
-
-      // segment boundary lines
-      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-      ctx.lineWidth = 1;
+      // project corners
+      const corners = [
+        { x: worldX0 - f.x, z: z0 },
+        { x: worldX1 - f.x, z: z0 },
+        { x: worldX1 - f.x, z: z1 },
+        { x: worldX0 - f.x, z: z1 },
+      ].map(c => ({
+        sx: w * 0.5 + c.x * (F / c.z),
+        sy: horizon + camH * (F / c.z),
+      }));
+      const color = cellColor(type, n, n2, course);
+      const haze = (i / rows) * 0.4;
+      const finalColor = mixHex(color, hazeColor, haze);
+      ctx.fillStyle = finalColor;
       ctx.beginPath();
-      ctx.moveTo(k * (w / K), y0);
-      ctx.lineTo(k * (w / K), y1);
+      ctx.moveTo(corners[0].sx, corners[0].sy);
+      ctx.lineTo(corners[1].sx, corners[1].sy);
+      ctx.lineTo(corners[2].sx, corners[2].sy);
+      ctx.lineTo(corners[3].sx, corners[3].sy);
+      ctx.closePath();
+      ctx.fill();
+
+      // boundary lines
+      ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+      ctx.lineWidth = 1;
       ctx.stroke();
 
-      // objects only below horizon+15%
-      const sMid = (s0 + s1) / 2;
-      if (sMid > 0.15) {
-        const depthScale = Math.max(0.4, sMid * 2.2);
-        const cx = k * (w / K) + (w / K) * 0.5;
+      // objects only if cell screen height > 14
+      const cellH = Math.abs(y1 - y0);
+      if (cellH > 14) {
+        const sc = (scale0 + scale1) / 2;
+        const cx = (corners[0].sx + corners[1].sx) / 2;
         const cy = (y0 + y1) / 2;
-        // water foam
-        if (typeIdx === 6 || k === riverCol) {
+        if (type === 'water' || type === 'river') {
           ctx.fillStyle = 'rgba(255,255,255,0.5)';
-          const nfoam = 1 + Math.floor(hash01(seed + 2, worldRow, k) * 2);
-          for (let f = 0; f < nfoam; f++) {
-            const fx = cx + (hash01(seed + 3, worldRow + f, k) - 0.5) * (w / K) * 0.7;
-            const fy = cy + (hash01(seed + 4, worldRow, k + f) - 0.5) * (y1 - y0) * 0.5;
-            ctx.fillRect(fx, fy, 3 * depthScale, 1.5 * depthScale);
+          const nfoam = 1 + Math.floor(vnoise(colIndex + 5, rowIndex + 5, seed) * 2);
+          for (let f2 = 0; f2 < nfoam; f2++) {
+            const fx = cx + (vnoise(colIndex + f2, rowIndex, seed) - 0.5) * 60 * sc;
+            const fy = cy + (vnoise(colIndex, rowIndex + f2, seed) - 0.5) * (y1 - y0) * 0.4;
+            ctx.fillRect(fx, fy, 3 * sc, 1.5 * sc);
           }
         }
-        // forest trees
-        if (typeIdx === 5 || color === pal[5]) {
+        if (type === 'forest') {
           ctx.fillStyle = 'rgba(10,30,18,0.85)';
-          const nt = 2 + Math.floor(hash01(seed + 5, worldRow, k) * 3);
+          const nt = 2 + Math.floor(vnoise(colIndex + 7, rowIndex + 7, seed) * 3);
           for (let t = 0; t < nt; t++) {
-            const tx = cx + (hash01(seed + 6, worldRow + t, k) - 0.5) * (w / K) * 0.7;
-            const ty = cy + (hash01(seed + 7, worldRow, k + t) - 0.5) * (y1 - y0) * 0.4;
-            const ts = 3 * depthScale;
+            const tx = cx + (vnoise(colIndex + t, rowIndex + 2, seed) - 0.5) * 50 * sc;
+            const ty = cy + (vnoise(colIndex + 2, rowIndex + t, seed) - 0.5) * (y1 - y0) * 0.3;
+            const ts = 3 * sc;
             ctx.beginPath();
             ctx.moveTo(tx, ty - ts * 2);
             ctx.lineTo(tx - ts, ty);
@@ -319,13 +404,12 @@ function drawGround(ctx, f, course, cam, w, h) {
             ctx.fill();
           }
         }
-        // village houses
-        if (typeIdx === 8) {
-          const nh = 1 + Math.floor(hash01(seed + 8, worldRow, k) * 3);
+        if (type === 'village') {
+          const nh = 1 + Math.floor(vnoise(colIndex + 9, rowIndex + 9, seed) * 3);
           for (let hz = 0; hz < nh; hz++) {
-            const hx = cx + (hash01(seed + 9, worldRow + hz, k) - 0.5) * (w / K) * 0.6;
-            const hy = cy + (hash01(seed + 10, worldRow, k + hz) - 0.5) * (y1 - y0) * 0.3;
-            const hs = 4 * depthScale;
+            const hx = cx + (vnoise(colIndex + hz, rowIndex + 3, seed) - 0.5) * 40 * sc;
+            const hy = cy + (vnoise(colIndex + 3, rowIndex + hz, seed) - 0.5) * (y1 - y0) * 0.25;
+            const hs = 4 * sc;
             ctx.fillStyle = '#5a4a3a';
             ctx.fillRect(hx - hs, hy - hs, hs * 2, hs * 1.4);
             ctx.fillStyle = '#3a2a1e';
@@ -335,36 +419,28 @@ function drawGround(ctx, f, course, cam, w, h) {
             ctx.lineTo(hx + hs * 1.2, hy - hs);
             ctx.closePath();
             ctx.fill();
-            // lit window at dusk/night
             if (course.terrain === 'runway' || course.terrain === 'festival' || course.terrain === 'bay') {
               ctx.fillStyle = 'rgba(255,210,120,0.85)';
               ctx.fillRect(hx - hs * 0.4, hy - hs * 0.6, hs * 0.8, hs * 0.6);
             }
           }
         }
-        // field crop lines
-        if (typeIdx === 0 || typeIdx === 1 || typeIdx === 2 || typeIdx === 3 || typeIdx === 4) {
-          ctx.strokeStyle = 'rgba(40,70,40,0.35)';
+        if (type === 'field') {
+          ctx.strokeStyle = 'rgba(40,70,40,0.3)';
           ctx.lineWidth = 1;
-          const nl = 2 + Math.floor(hash01(seed + 11, worldRow, k) * 2);
+          const nl = 2 + Math.floor(vnoise(colIndex + 11, rowIndex + 11, seed) * 2);
           for (let l = 0; l < nl; l++) {
             const ly = cy - (y1 - y0) * 0.3 + l * ((y1 - y0) * 0.6 / Math.max(1, nl - 1));
             ctx.beginPath();
-            ctx.moveTo(cx - (w / K) * 0.35, ly);
-            ctx.lineTo(cx + (w / K) * 0.35, ly);
+            ctx.moveTo(cx - 20 * sc, ly);
+            ctx.lineTo(cx + 20 * sc, ly);
             ctx.stroke();
           }
         }
       }
     }
-    // row boundary line
-    ctx.strokeStyle = 'rgba(0,0,0,0.18)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, y1);
-    ctx.lineTo(w, y1);
-    ctx.stroke();
   }
+  ctx.restore();
 }
 
 function toWorld(f, right, forward) {
@@ -439,18 +515,19 @@ function drawTerrainFeatures(ctx, f, course, cam, w, h, time) {
 }
 
 function drawMountainPeaks(ctx, f, course, cam, w, h) {
+  const horizon = h * 0.40;
   // layered ridge silhouettes
   for (let layer = 0; layer < 3; layer++) {
     const baseY = h * 0.40 + layer * 14;
     const alpha = 0.85 - layer * 0.2;
     ctx.fillStyle = layer === 0 ? `rgba(24,36,30,${alpha})` : `rgba(40,58,48,${alpha})`;
     ctx.beginPath();
-    ctx.moveTo(0, h);
+    ctx.moveTo(0, horizon);
     for (let x = 0; x <= w; x += 6) {
-      const ridge = baseY - Math.abs(Math.sin(x * 0.006 + layer * 1.3)) * (26 + layer * 10) - Math.abs(Math.sin(x * 0.014 + layer)) * 18;
+      const ridge = h * 0.30 - Math.abs(Math.sin(x * 0.006 + layer * 1.3)) * (30 + layer * 12) - Math.abs(Math.sin(x * 0.014 + layer)) * 20;
       ctx.lineTo(x, ridge);
     }
-    ctx.lineTo(w, h);
+    ctx.lineTo(w, horizon);
     ctx.closePath();
     ctx.fill();
   }
@@ -684,7 +761,24 @@ function drawThermals(ctx, f, thermals, cam, w, h, time) {
     if (!base) return;
     const top = project(f, cam, t.x, t.z, t.y + 80, w, h);
     if (!top) return;
-    // translucent column
+    // translucent spiral column
+    const colGrad = ctx.createLinearGradient(base.x, base.y, base.x, top.y);
+    colGrad.addColorStop(0, 'rgba(180,220,255,0.35)');
+    colGrad.addColorStop(1, 'rgba(180,220,255,0)');
+    ctx.fillStyle = colGrad;
+    ctx.beginPath();
+    ctx.ellipse(base.x, (base.y + top.y) / 2, 22 * base.scale, (base.y - top.y) / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // spiral bands
+    ctx.strokeStyle = 'rgba(220,240,255,0.4)';
+    ctx.lineWidth = 2;
+    for (let b = 0; b < 5; b++) {
+      const yy = base.y - (b + 0.5) * ((base.y - top.y) / 5);
+      const rr = 18 * base.scale * (1 - b * 0.12);
+      ctx.beginPath();
+      ctx.ellipse(base.x, yy, rr, rr * 0.35, b * 0.4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     const grad = ctx.createLinearGradient(top.x, top.y, base.x, base.y);
     grad.addColorStop(0, 'rgba(180,220,255,0)');
     grad.addColorStop(0.5, 'rgba(180,220,255,0.18)');

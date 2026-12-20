@@ -447,7 +447,7 @@ function frame(now) {
     drawAircraft(ctx, demoFlight, aircraftById('kestrel'), W, H, now / 1000, 'chase', 900, 470);
     // title card
     const panelX = 48, panelY = 70, panelW = 592, panelH = 590;
-    ctx.fillStyle = 'rgba(0,0,0,0.62)';
+    ctx.fillStyle = 'rgba(0,0,0,0.88)';
     ctx.fillRect(panelX, panelY, panelW, panelH);
     ctx.strokeStyle = '#7fd3ff';
     ctx.lineWidth = 2;
