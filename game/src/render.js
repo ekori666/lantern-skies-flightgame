@@ -144,7 +144,23 @@ function drawHorizonSilhouettes(ctx, w, h, course) {
   const horizon = h * 0.40;
   ctx.save();
   if (course.terrain === 'mountains') {
-    // volcano cone
+    // volcano cone (centre-left)
+    ctx.fillStyle = 'rgba(30,45,35,0.9)';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.38, horizon);
+    ctx.lineTo(w * 0.30, horizon - 100);
+    ctx.lineTo(w * 0.34, horizon - 112);
+    ctx.lineTo(w * 0.46, horizon);
+    ctx.closePath();
+    ctx.fill();
+    // smoke wisp
+    ctx.strokeStyle = 'rgba(200,200,210,0.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.32, horizon - 112);
+    ctx.quadraticCurveTo(w * 0.28, horizon - 140, w * 0.32, horizon - 165);
+    ctx.stroke();
+    // volcano cone (right)
     ctx.fillStyle = 'rgba(30,45,35,0.9)';
     ctx.beginPath();
     ctx.moveTo(w * 0.55, horizon);
@@ -293,16 +309,24 @@ function cellColor(type, n, n2, course) {
   }
   if (type === 'village') {
     if (t === 'festival') return '#5a3a6a';
-    return '#7a6a5a';
+    return '#6a7a5a';
   }
   // field
   if (t === 'mountains') {
-    return n2 > 0.5 ? '#7a9a6a' : '#5a7a5a';
+    if (n2 > 0.75) return '#8ab86a';
+    if (n2 > 0.5) return '#7a9a6a';
+    if (n2 > 0.25) return '#5a7a5a';
+    return '#3d5a3d';
   }
   if (t === 'runway' || t === 'festival') {
-    return n2 > 0.5 ? '#2a4a2e' : '#1f3a24';
+    if (n2 > 0.6) return '#2a4a2e';
+    if (n2 > 0.3) return '#1f3a24';
+    return '#2a2f38';
   }
-  return n2 > 0.5 ? '#7ab86a' : '#5fa06b';
+  if (n2 > 0.75) return '#8ab86a';
+  if (n2 > 0.5) return '#7ab86a';
+  if (n2 > 0.25) return '#6fa36b';
+  return '#c9a86a';
 }
 
 function drawGround(ctx, f, course, cam, w, h) {
@@ -372,7 +396,7 @@ function drawGround(ctx, f, course, cam, w, h) {
       ctx.fill();
 
       // boundary lines
-      ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+      ctx.strokeStyle = 'rgba(0,0,0,0.05)';
       ctx.lineWidth = 1;
       ctx.stroke();
 
@@ -382,7 +406,7 @@ function drawGround(ctx, f, course, cam, w, h) {
         const sc = (scale0 + scale1) / 2;
         const cx = (corners[0].sx + corners[1].sx) / 2;
         const cy = (y0 + y1) / 2;
-        if (type === 'water' || type === 'river') {
+        if (type === 'water' || type === 'river' || type === 'sand') {
           const glitter = Math.abs(cx - w * 0.74) < 120;
           ctx.fillStyle = glitter ? 'rgba(255,230,150,0.7)' : 'rgba(255,255,255,0.5)';
           const nfoam = 1 + Math.floor(vnoise(colIndex + 5, rowIndex + 5, seed) * 2);
@@ -391,8 +415,8 @@ function drawGround(ctx, f, course, cam, w, h) {
             const fy = cy + (vnoise(colIndex, rowIndex + f2, seed) - 0.5) * (y1 - y0) * 0.4;
             ctx.fillRect(fx, fy, 3 * sc, 1.5 * sc);
           }
-          // boat
-          if (vnoise(colIndex + 13, rowIndex + 13, seed) > 0.6) {
+          // boat (water only)
+          if ((type === 'water' || type === 'river') && vnoise(colIndex + 13, rowIndex + 13, seed) > 0.65) {
             ctx.fillStyle = '#e8e0d0';
             ctx.fillRect(cx - 4 * sc, cy - 1 * sc, 8 * sc, 2 * sc);
             ctx.fillStyle = '#8a6a4a';
@@ -420,27 +444,40 @@ function drawGround(ctx, f, course, cam, w, h) {
           }
         }
         if (type === 'village') {
-          const nh = 1 + Math.floor(vnoise(colIndex + 9, rowIndex + 9, seed) * 3);
+          const nh = 2 + Math.floor(vnoise(colIndex + 9, rowIndex + 9, seed) * 4);
           for (let hz = 0; hz < nh; hz++) {
-            const hx = cx + (vnoise(colIndex + hz, rowIndex + 3, seed) - 0.5) * 40 * sc;
-            const hy = cy + (vnoise(colIndex + 3, rowIndex + hz, seed) - 0.5) * (y1 - y0) * 0.25;
-            const hs = 4 * sc;
+            const hx = cx + (vnoise(colIndex + hz, rowIndex + 3, seed) - 0.5) * 24 * sc;
+            const hy = cy + (vnoise(colIndex + 3, rowIndex + hz, seed) - 0.5) * (y1 - y0) * 0.2;
+            const hs = Math.min(26, 3.2 * sc);
             ctx.fillStyle = '#5a4a3a';
-            ctx.fillRect(hx - hs, hy - hs, hs * 2, hs * 1.4);
+            ctx.fillRect(hx - hs, hy - hs, hs * 2, hs * 1.3);
             ctx.fillStyle = '#3a2a1e';
             ctx.beginPath();
-            ctx.moveTo(hx - hs * 1.2, hy - hs);
-            ctx.lineTo(hx, hy - hs * 2.2);
-            ctx.lineTo(hx + hs * 1.2, hy - hs);
+            ctx.moveTo(hx - hs * 1.1, hy - hs);
+            ctx.lineTo(hx, hy - hs * 2);
+            ctx.lineTo(hx + hs * 1.1, hy - hs);
             ctx.closePath();
             ctx.fill();
             if (course.terrain === 'runway' || course.terrain === 'festival' || course.terrain === 'bay') {
-              ctx.fillStyle = 'rgba(255,210,120,0.85)';
-              ctx.fillRect(hx - hs * 0.4, hy - hs * 0.6, hs * 0.8, hs * 0.6);
+              ctx.fillStyle = 'rgba(255,210,120,0.9)';
+              ctx.fillRect(hx - 1.5, hy - hs * 0.5, 3, 3);
             }
           }
         }
         if (type === 'field') {
+          // occasional tree
+          if (vnoise(colIndex + 17, rowIndex + 17, seed) > 0.82) {
+            ctx.fillStyle = 'rgba(20,50,30,0.75)';
+            const tx = cx + (vnoise(colIndex + 19, rowIndex, seed) - 0.5) * 20 * sc;
+            const ty = cy;
+            const ts = 2.5 * sc;
+            ctx.beginPath();
+            ctx.moveTo(tx, ty - ts * 2);
+            ctx.lineTo(tx - ts, ty);
+            ctx.lineTo(tx + ts, ty);
+            ctx.closePath();
+            ctx.fill();
+          }
           ctx.strokeStyle = 'rgba(40,70,40,0.3)';
           ctx.lineWidth = 1;
           const nl = 2 + Math.floor(vnoise(colIndex + 11, rowIndex + 11, seed) * 2);
@@ -782,14 +819,14 @@ function drawThermals(ctx, f, thermals, cam, w, h, time) {
     colGrad.addColorStop(1, 'rgba(180,220,255,0)');
     ctx.fillStyle = colGrad;
     ctx.beginPath();
-    ctx.ellipse(base.x, (base.y + top.y) / 2, 12 * base.scale, (base.y - top.y) / 2, 0, 0, Math.PI * 2);
+    ctx.ellipse(base.x, (base.y + top.y) / 2, 23 * base.scale, (base.y - top.y) / 2, 0, 0, Math.PI * 2);
     ctx.fill();
     // spiral bands
     ctx.strokeStyle = 'rgba(220,240,255,0.4)';
     ctx.lineWidth = 2;
     for (let b = 0; b < 5; b++) {
       const yy = base.y - (b + 0.5) * ((base.y - top.y) / 5);
-      const rr = 8 * base.scale * (1 - b * 0.12);
+      const rr = 12 * base.scale * (1 - b * 0.12);
       ctx.beginPath();
       ctx.ellipse(base.x, yy, rr, rr * 0.35, b * 0.4, 0, Math.PI * 2);
       ctx.stroke();
@@ -825,12 +862,12 @@ function drawThermals(ctx, f, thermals, cam, w, h, time) {
       // approximate: check distance to bottom-center? We'll just draw with backing pill.
       ctx.fillStyle = 'rgba(0,0,0,0.65)';
       ctx.beginPath();
-      ctx.roundRect(base.x - 30, base.y - 34 * base.scale - 14, 60, 16, 6);
+      ctx.roundRect(base.x + 28, base.y - 20, 62, 16, 6);
       ctx.fill();
       ctx.fillStyle = '#7fd3ff';
       ctx.font = 'bold 10px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('THERMAL', base.x, base.y - 34 * base.scale - 2);
+      ctx.fillText('THERMAL', base.x + 59, base.y - 12);
       ctx.textAlign = 'left';
     }
   });
