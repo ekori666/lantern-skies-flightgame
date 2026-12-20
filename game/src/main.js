@@ -249,9 +249,13 @@ function setupShot() {
     selectedCourse = 1; // dusk lantern bay
     selectedAircraft = 'kestrel';
     startCourse(1);
+    course.runway = false;
+    // stage ring centre-ahead, drop lower-right, thermal left
+    if (rings[2]) { rings[2].x = 0; rings[2].z = 320; rings[2].y = 92; }
+    if (drops[1]) { drops[1].x = 120; drops[1].z = 470; drops[1].y = 6; }
+    if (thermals[0]) { thermals[0].x = -150; thermals[0].z = 340; }
     // set a mid-flight state
-    flight.x = 35; flight.z = 200; flight.alt = 80; flight.speed = 0.62; flight.heading = 0; flight.roll = -0.4; flight.pitch = 0.05;
-    rings[2].y += 86;
+    flight.x = 0; flight.z = 200; flight.alt = 78; flight.speed = 0.58; flight.heading = 0; flight.roll = -0.35; flight.pitch = 0.06;
     rings[0].passed = true; rings[1].passed = true;
     if (drops[0]) drops[0].passed = true;
     cargoDropped = 1;
@@ -446,12 +450,16 @@ function frame(now) {
     drawScene(ctx, renderState);
     drawAircraft(ctx, demoFlight, aircraftById('kestrel'), W, H, now / 1000, 'chase', 900, 470);
     // title card
-    const panelX = 48, panelY = 70, panelW = 592, panelH = 590;
-    ctx.fillStyle = 'rgba(0,0,0,0.88)';
-    ctx.fillRect(panelX, panelY, panelW, panelH);
-    ctx.strokeStyle = '#7fd3ff';
+    const panelX = 48, panelY = 70, panelW = 560, panelH = 590;
+    ctx.fillStyle = 'rgba(8,12,24,0.72)';
+    ctx.beginPath();
+    ctx.roundRect(panelX, panelY, panelW, panelH, 16);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(127,211,255,0.8)';
     ctx.lineWidth = 2;
-    ctx.strokeRect(panelX, panelY, panelW, panelH);
+    ctx.beginPath();
+    ctx.roundRect(panelX, panelY, panelW, panelH, 16);
+    ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 44px sans-serif';
     ctx.textAlign = 'center';
