@@ -8,9 +8,11 @@ A complete original flight game built for the make.fun bounty `best-flight-game-
 
 Play it locally with `node serve.ts`, then open http://localhost:8080.
 
-- 6 courses
+- 8 courses
 - 4 aircraft
-- 36 rings
+- 48 rings
+- 24 cargo drops
+- 16 thermals
 
 Bounty page: https://make.fun/bounty/best-flight-game-20261219-1200
 

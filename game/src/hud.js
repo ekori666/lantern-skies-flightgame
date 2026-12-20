@@ -1,6 +1,6 @@
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function drawHUD(ctx, state) {
-  const { w, h, flight: f, course, aircraft, rings, drops, cargo, score, time, elapsed, mission } = state;
+  const { w, h, flight: f, course, aircraft, rings, drops, cargo, score, time, elapsed, mission, thermalActive, stormActive } = state;
   ctx.save();
   ctx.textBaseline = 'top';
 
@@ -206,6 +206,16 @@ export function drawHUD(ctx, state) {
     ctx.fillStyle = 'rgba(255,120,120,0.9)';
     ctx.font = 'bold 18px sans-serif';
     ctx.fillText('HULL DAMAGE', w * 0.5, h * 0.32);
+  }
+  if (thermalActive) {
+    ctx.fillStyle = 'rgba(127,211,255,0.9)';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText('THERMAL LIFT', w * 0.5, h * 0.37);
+  }
+  if (stormActive) {
+    ctx.fillStyle = 'rgba(255,120,120,0.9)';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText('STORM TURBULENCE', w * 0.5, h * 0.42);
   }
   ctx.textAlign = 'left';
 

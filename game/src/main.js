@@ -1,4 +1,4 @@
-import { COURSES, AIRCRAFT, COURSE_COUNT, AIRCRAFT_COUNT, RING_TOTAL, WEATHER, courseById, aircraftById } from './config.js';
+import { COURSES, AIRCRAFT, COURSE_COUNT, AIRCRAFT_COUNT, RING_TOTAL, DROP_TOTAL, THERMAL_TOTAL, WEATHER, courseById, aircraftById } from './config.js';
 import { initInput, keys, mouse, isDown } from './input.js';
 import { createFlight, updateFlight, terrainHeight, windDirFor } from './physics.js';
 import { initAudio, updateAudio, toggleMute, isMuted, chime, thump, stinger } from './audio.js';
@@ -37,7 +37,11 @@ let flight = createFlight(aircraft);
 let rings = [];
 let drops = [];
 let cargo = [];
+let thermals = [];
+let stormCells = [];
 let cargoDropped = 0;
+let thermalActive = false;
+let stormActive = false;
 let dropAccuracy = [];
 let particles = [];
 let clouds = [];
@@ -87,6 +91,8 @@ function startCourse(index) {
   course.windDir = flight.windDir;
   rings = course.rings.map(([x, y, z]) => ({ x, y, z, passed: false }));
   drops = (course.drops || []).map(([x, y, z]) => ({ x, y, z, passed: false }));
+  thermals = (course.thermals || []).map(([x, y, z]) => ({ x, y, z, used: false }));
+  stormCells = course.stormCells || [];
   cargo = [];
   cargoDropped = 0;
   dropAccuracy = [];
@@ -95,7 +101,7 @@ function startCourse(index) {
   score = 0;
   elapsed = 0;
   crashReason = '';
-  missionText = 'RINGS 6 · DROPS 3 · LAND GENTLY';
+  missionText = 'RINGS ' + rings.length + ' · DROPS ' + drops.length + ' · THERMALS ' + thermals.length;
   state = 'PLAYING';
   cameraMode = 'chase';
 }
@@ -330,6 +336,29 @@ function frame(now) {
     updateFlight(flight, aircraft, course, inp, dt, { autoLevel });
     elapsed += dt;
 
+    thermalActive = false;
+    stormActive = false;
+    // thermal detection
+    for (const t of thermals) {
+      const dx = t.x - flight.x, dz = t.z - flight.z;
+      const hd = Math.hypot(dx, dz);
+      if (hd < 28 && flight.alt > t.y - 30 && flight.alt < t.y + 60) {
+        thermalActive = true;
+        flight.vy += 22 * dt;
+        score += 2 * dt * 10;
+        if (!t.used) { t.used = true; score += 80; chime(740, 0.12); }
+      }
+    }
+    // storm cell detection
+    for (const s of stormCells) {
+      const dx = s[0] - flight.x, dz = s[1] - flight.z;
+      const hd = Math.hypot(dx, dz);
+      if (hd < s[2]) {
+        stormActive = true;
+        flight.integrity = Math.max(0, flight.integrity - 0.03 * dt);
+        flight.vy -= 6 * dt;
+      }
+    }
     // ring detection
     for (const r of rings) {
       if (r.passed) continue;
@@ -411,7 +440,7 @@ function frame(now) {
   ctx.clearRect(0, 0, W, H);
 
   if (state === 'TITLE') {
-    const renderState = { w: W, h: H, flight: demoFlight, course: COURSES[1], aircraft: aircraftById('kestrel'), rings: [], drops: [], cargo: [], particles, clouds: titleClouds, cameraMode: 'chase', time: now / 1000, weather: WEATHER[COURSES[1].weather], drawAircraft: false };
+    const renderState = { w: W, h: H, flight: demoFlight, course: COURSES[1], aircraft: aircraftById('kestrel'), rings: [], drops: [], cargo: [], thermals: [], stormCells: [], thermalActive: false, stormActive: false, particles, clouds: titleClouds, cameraMode: 'chase', time: now / 1000, weather: WEATHER[COURSES[1].weather], drawAircraft: false };
     drawScene(ctx, renderState);
     drawAircraft(ctx, demoFlight, aircraftById('kestrel'), W, H, now / 1000, 'chase', 900, 470);
     // title card
@@ -430,7 +459,7 @@ function frame(now) {
     ctx.fillText('GARUDA SKY POST', panelX + 30, panelY + 50);
     ctx.fillStyle = '#ffd38a';
     ctx.font = 'bold 16px sans-serif';
-    ctx.fillText('6 courses · 4 aircraft · 36 rings · 18 cargo drops', panelX + 30, panelY + 95);
+    ctx.fillText('8 courses · 4 aircraft · 48 rings · 24 cargo drops · 16 thermals', panelX + 30, panelY + 95);
     ctx.fillStyle = '#eaf2ff';
     ctx.font = '16px sans-serif';
     ctx.textAlign = 'left';
@@ -450,13 +479,13 @@ function frame(now) {
     const maxW = panelW - 60;
     ctx.fillStyle = '#eaf2ff';
     ctx.font = '16px sans-serif';
-    for (const line of ['You are a mail pilot over the Indonesian archipelago. Six courses carry cargo from Bali Strait to the Lantern Festival.', 'Fly through glowing rings in order, drop cargo on island targets, then land gently on the lit runway.', 'Volcanoes, storms and harbour winds stand between you and the last delivery.']) {
+    for (const line of ['You are a mail pilot over the Indonesian archipelago. Eight courses carry cargo from Bali Strait to the Lantern Festival.', 'Fly through glowing rings in order, drop cargo on island targets, ride thermals for lift, then land gently on the lit runway.', 'Volcanoes, storms and harbour winds stand between you and the last delivery.']) {
       for (const wline of wrap(line, maxW)) { ctx.fillText(wline, panelX + 30, yy); yy += 22; }
     }
     yy += 6;
     ctx.fillStyle = '#b7c7e6';
     ctx.font = '15px sans-serif';
-    for (const line of ['Rules: pass rings in order. Drop cargo on the target circles. Land gently on the touchdown zone. Stall or crash ends the run.', 'Fairness: ring, drop target and wind arrow are shown before the release point; no hidden failures.']) {
+    for (const line of ['Rules: pass rings in order. Drop cargo on the target circles. Ride thermals for lift. Land gently on the touchdown zone. Stall or crash ends the run.', 'Fairness: ring, drop target, thermal and wind are shown before the release point; no hidden failures.']) {
       for (const wline of wrap(line, maxW)) { ctx.fillText(wline, panelX + 30, yy); yy += 20; }
     }
     ctx.textAlign = 'center';
@@ -477,7 +506,7 @@ function frame(now) {
     ctx.fillStyle = '#b7c7e6';
     ctx.fillText('Stars and best times saved on this device', W * 0.5, 74);
     // grid
-    const cols = 3, rows = 2;
+    const cols = 4, rows = 2;
     const cw = 360, ch = 200, gap = 24;
     const startX = (W - (cols * cw + (cols - 1) * gap)) / 2;
     const startY = 110;
@@ -576,13 +605,13 @@ function frame(now) {
     addButton(W * 0.5 - 260, H - 70, 170, 44, 'Back', () => { state = 'COURSES'; });
     addButton(W * 0.5 + 90, H - 70, 170, 44, 'Start Flight', () => { startCourse(selectedCourse); });
   } else if (state === 'PLAYING') {
-    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo, renderDropTargets: !shotHideDropTarget };
+    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo, thermals, stormCells, thermalActive, stormActive, renderDropTargets: !shotHideDropTarget };
     drawScene(ctx, renderState);
     drawHUD(ctx, renderState);
     // ring burst particles already in particles
   } else if (state === 'PAUSED') {
     // draw scene frozen
-    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo, renderDropTargets: !shotHideDropTarget };
+    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo, thermals, stormCells, thermalActive, stormActive, renderDropTargets: !shotHideDropTarget };
     drawScene(ctx, renderState);
     drawHUD(ctx, renderState);
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
@@ -605,7 +634,7 @@ function frame(now) {
     addButton(W * 0.5 - 75, 420, 150, 44, 'Restart', () => { resetRun(); });
     addButton(W * 0.5 + 110, 420, 150, 44, 'Menu', () => { state = 'TITLE'; });
   } else if (state === 'WIN') {
-    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo, renderDropTargets: !shotHideDropTarget };
+    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo, thermals, stormCells, thermalActive, stormActive, renderDropTargets: !shotHideDropTarget };
     drawScene(ctx, renderState);
     drawHUD(ctx, renderState);
     ctx.fillStyle = 'rgba(0,0,0,0.62)';
@@ -633,7 +662,7 @@ function frame(now) {
     });
     addButton(W * 0.5 + 110, 420, 150, 44, 'Menu', () => { state = 'TITLE'; });
   } else if (state === 'CRASH') {
-    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo, renderDropTargets: !shotHideDropTarget };
+    const renderState = { w: W, h: H, flight, course, aircraft, rings, particles, clouds, cameraMode, time: now / 1000, weather: WEATHER[course.weather], score, elapsed, mission: missionText, autoLevel, drops, cargo, thermals, stormCells, thermalActive, stormActive, renderDropTargets: !shotHideDropTarget };
     drawScene(ctx, renderState);
     drawHUD(ctx, renderState);
     ctx.fillStyle = 'rgba(0,0,0,0.62)';

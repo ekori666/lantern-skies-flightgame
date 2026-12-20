@@ -20,7 +20,7 @@ export function project(f, cam, x, z, y, w, h) {
 }
 
 export function drawScene(ctx, state) {
-  const { w, h, flight: f, course, aircraft, rings, particles, clouds, cameraMode, time, drops } = state;
+  const { w, h, flight: f, course, aircraft, rings, particles, clouds, cameraMode, time, drops, thermals, stormCells } = state;
   const cam = cameraMode === 'cockpit'
     ? { back: 4, focal: 560, height: f.alt + 1.5, horizon: 0.46, pitchShift: 90 }
     : { back: 16, focal: 520, height: f.alt + 11, horizon: 0.40, pitchShift: 105 };
@@ -51,6 +51,8 @@ export function drawScene(ctx, state) {
   // ground fills the lower frame
   drawGround(ctx, f, course, cam, w, h);
   drawTerrainFeatures(ctx, f, course, cam, w, h, time);
+  if (thermals) drawThermals(ctx, f, thermals, cam, w, h, time);
+  if (stormCells) drawStormCells(ctx, f, stormCells, cam, w, h, time);
 
   // rings
   drawRings(ctx, f, rings, cam, w, h, time);
@@ -331,7 +333,28 @@ function drawIslandShape(ctx, f, course, cam, w, h) {
 }
 
 function drawTerrainFeatures(ctx, f, course, cam, w, h, time) {
-  drawIslandShape(ctx, f, course, cam, w, h);
+  // tree clusters
+  ctx.fillStyle = 'rgba(20,50,30,0.8)';
+  for (let i = 0; i < 120; i++) {
+    const x = -200 + (i * 53) % 420;
+    const z = 60 + (i * 97) % 860;
+    if (course.terrain === 'mountains') continue;
+    if (!islandAt(x, z)) continue;
+    const pt = project(f, cam, x, z, 1, w, h);
+    if (!pt) continue;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, Math.max(1.2, 2.0 * pt.scale), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // roads: a few lines in world space
+  ctx.strokeStyle = 'rgba(90,70,50,0.5)';
+  ctx.lineWidth = 2;
+  const roads = [[-40,120,60,820],[20,200,90,760]];
+  for (const [x1,z1,x2,z2] of roads) {
+    const a = project(f, cam, x1, z1, 0.2, w, h);
+    const b = project(f, cam, x2, z2, 0.2, w, h);
+    if (a && b) { ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); }
+  }
   if (course.terrain === 'mountains') drawMountainPeaks(ctx, f, course, cam, w, h);
   if (course.terrain !== 'mountains' && course.terrain !== 'runway') drawVillage(ctx, f, course, cam, w, h, time);
   if (course.runway) { drawRunway(ctx, f, course, cam, w, h, time); drawTownLights(ctx, f, course, cam, w, h, time); }
@@ -569,6 +592,70 @@ function drawDropTargets(ctx, f, drops, cam, w, h, time) {
     ctx.font = 'bold 12px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('DROP', base.x, base.y - r * 2.7);
+    ctx.textAlign = 'left';
+  }
+}
+
+function drawThermals(ctx, f, thermals, cam, w, h, time) {
+  for (const t of thermals) {
+    const base = project(f, cam, t.x, t.z, 0, w, h);
+    if (!base) continue;
+    const top = project(f, cam, t.x, t.z, t.y + 80, w, h);
+    if (!top) continue;
+    // translucent column
+    const grad = ctx.createLinearGradient(top.x, top.y, base.x, base.y);
+    grad.addColorStop(0, 'rgba(180,220,255,0)');
+    grad.addColorStop(0.5, 'rgba(180,220,255,0.18)');
+    grad.addColorStop(1, 'rgba(180,220,255,0.32)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(base.x, base.y, 18 * base.scale, 6 * base.scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(220,240,255,0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(base.x, base.y, 18 * base.scale, 6 * base.scale, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // particles spiral
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    for (let i = 0; i < 6; i++) {
+      const ang = time * 2 + i * 1.05;
+      const px = base.x + Math.cos(ang) * (12 * base.scale);
+      const py = base.y - (i * 6 * base.scale) - (Math.sin(time * 3 + i) * 4 * base.scale);
+      ctx.beginPath();
+      ctx.arc(px, py, 1.5 * base.scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // marker
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(base.x - 26, base.y - 30 * base.scale - 12, 52, 14);
+    ctx.fillStyle = '#7fd3ff';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('THERMAL', base.x, base.y - 30 * base.scale - 2);
+    ctx.textAlign = 'left';
+  }
+}
+
+function drawStormCells(ctx, f, cells, cam, w, h, time) {
+  for (const s of cells) {
+    const base = project(f, cam, s[0], s[1], 0, w, h);
+    if (!base) continue;
+    const r = s[2] * base.scale;
+    const grad = ctx.createRadialGradient(base.x, base.y - 40 * base.scale, 4, base.x, base.y - 40 * base.scale, r);
+    grad.addColorStop(0, 'rgba(60,70,90,0.7)');
+    grad.addColorStop(1, 'rgba(60,70,90,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(base.x, base.y - 40 * base.scale, r, 0, Math.PI * 2);
+    ctx.fill();
+    // warning marker
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(base.x - 24, base.y - 80 * base.scale - 12, 48, 14);
+    ctx.fillStyle = '#ff6b6b';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('STORM', base.x, base.y - 80 * base.scale - 2);
     ctx.textAlign = 'left';
   }
 }
